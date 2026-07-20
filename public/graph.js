@@ -1,0 +1,76 @@
+import { indexAuthors } from './authors.js';
+import { primaryPaths } from './primary.js';
+
+export const eventLabels = {
+  commit: 'Commit', merge: 'Merge commit', branch: 'Branch created', delete: 'Branch deleted',
+  push: 'Push', 'force-push': 'Force push', 'pr-open': 'PR opened', 'pr-merge': 'PR merged',
+  'pr-close': 'PR closed', 'pr-reopen': 'PR reopened', 'pr-review': 'PR reviewed'
+};
+
+export function label(entry) {
+  return eventLabels[entry.type] + (entry.number ? ' #' + entry.number : '');
+}
+
+export function lowerBound(items, value, key) {
+  let left = 0;
+  let right = items.length;
+  while (left < right) {
+    const center = (left + right) >>> 1;
+    if (items[center][key] < value) left = center + 1;
+    else right = center;
+  }
+  return left;
+}
+
+function sortCommits(commits, byId) {
+  const children = new Map();
+  const degree = new Map();
+  for (const commit of commits) {
+    const parents = new Set(commit.parents.filter(id => byId.has(id)));
+    degree.set(commit.id, parents.size);
+    for (const id of parents) {
+      if (!children.has(id)) children.set(id, []);
+      children.get(id).push(commit);
+    }
+  }
+  const heap = [];
+  const sooner = (a, b) => a.time < b.time || (a.time === b.time && a.id < b.id);
+  function enqueue(commit) {
+    let position = heap.length;
+    heap.push(commit);
+    while (position) {
+      const parent = (position - 1) >>> 1;
+      if (!sooner(commit, heap[parent])) break;
+      heap[position] = heap[parent];
+      position = parent;
+    }
+    heap[position] = commit;
+  }
+  function dequeue() {
+    const first = heap[0];
+    const last = heap.pop();
+    if (!heap.length) return first;
+    let index = 0;
+    while (index * 2 + 1 < heap.length) {
+      let child = index * 2 + 1;
+      if (child + 1 < heap.length && sooner(heap[child + 1], heap[child])) child += 1;
+      if (!sooner(heap[child], last)) break;
+      heap[index] = heap[child];
+      index = child;
+    }
+    heap[index] = last;
+    return first;
+  }
+  for (const commit of commits) if (!degree.get(commit.id)) enqueue(commit);
+  const sorted = [];
+  while (heap.length) {
+    const commit = dequeue();
+    sorted.push(commit);
+    for (const child of children.get(commit.id) ?? []) {
+      const remaining = degree.get(child.id) - 1;
+      degree.set(child.id, remaining);
+      if (!remaining) enqueue(child);
+    }
+  }
+  return { sorted, children };
+}
