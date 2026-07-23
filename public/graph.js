@@ -74,3 +74,31 @@ function sortCommits(commits, byId) {
   }
   return { sorted, children };
 }
+
+function assignLanes(sorted, byId, primary, hasPeer) {
+  const plans = new Map();
+  const occupied = new Set();
+  let nextColor = 0;
+  function newLane() {
+    let index = 0;
+    let lane;
+    do {
+      index += 1;
+      const position = ((index + 1) >>> 1) + (hasPeer ? .37 : 0);
+      lane = index % 2 ? -position : position;
+    } while (occupied.has(lane));
+    return { lane, color: nextColor++ % 8 };
+  }
+  for (let index = sorted.length - 1; index >= 0; index -= 1) {
+    const node = sorted[index];
+    const route = primary.get(node.id) ?? plans.get(node.id) ?? newLane();
+    Object.assign(node, route);
+    occupied.delete(route.lane);
+    node.parents.forEach((id, parentIndex) => {
+      if (primary.has(id) || plans.has(id) || !byId.has(id)) return;
+      const plan = parentIndex === 0 && !route.primaryWeight && !occupied.has(route.lane) ? route : newLane();
+      plans.set(id, plan);
+      occupied.add(plan.lane);
+    });
+  }
+}
