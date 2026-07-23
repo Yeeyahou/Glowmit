@@ -102,3 +102,22 @@ function assignLanes(sorted, byId, primary, hasPeer) {
     });
   }
 }
+
+function edgeIndex(edges, start = 0, end = edges.length) {
+  if (start === end) return null;
+  const center = (start + end) >>> 1;
+  const edge = edges[center];
+  const left = edgeIndex(edges, start, center);
+  const right = edgeIndex(edges, center + 1, end);
+  return { edge, left, right, max: Math.max(edge.to.x, left?.max ?? -Infinity, right?.max ?? -Infinity) };
+}
+
+export function visibleEdges(tree, start, end, result = [], max = 1500) {
+  if (!tree || tree.max < start || result.length >= max) return result;
+  visibleEdges(tree.left, start, end, result, max);
+  if (tree.edge.from.x <= end && tree.edge.to.x >= start && result.length < max) {
+    result.push(tree.edge);
+  }
+  if (tree.edge.from.x <= end) visibleEdges(tree.right, start, end, result, max);
+  return result;
+}
