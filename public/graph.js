@@ -121,3 +121,71 @@ export function visibleEdges(tree, start, end, result = [], max = 1500) {
   if (tree.edge.from.x <= end) visibleEdges(tree.right, start, end, result, max);
   return result;
 }
+
+export function buildGraph(history) {
+  const commits = history.commits.map(commit => ({ ...commit }));
+  const byId = new Map(commits.map(commit => [commit.id, commit]));
+  const { sorted, children } = sortCommits(commits, byId);
+  const { routes, layout } = primaryPaths(history, byId, sorted.at(-1)?.id);
+  assignLanes(sorted, byId, routes, layout.length > 1);
+  for (const node of sorted) {
+    node.type = node.parents.length > 1 ? 'merge' : 'commit';
+    node.split = (children.get(node.id)?.length ?? 0) > 1;
+    node.url = history.demo ? undefined : history.repository.url + '/commit/' + node.id;
+  }
+
+  const events = history.events.map(event => ({ ...event, node: byId.get(event.anchor) }))
+    .sort((a, b) => a.time - b.time || a.id.localeCompare(b.id));
+  const entries = [];
+  let eventIndex = 0;
+  for (const node of sorted) {
+    while (eventIndex < events.length && events[eventIndex].time < node.time) {
+      entries.push(events[eventIndex++]);
+    }
+    entries.push(node);
+  }
+  while (eventIndex < events.length) entries.push(events[eventIndex++]);
+
+  let x = 0;
+  let clock = 0;
+  const commitCounts = [0];
+  const byAnchor = new Map();
+  entries.forEach((entry, index) => {
+    const isCommit = Boolean(entry.parents);
+    const special = entry.type === 'merge' || entry.type === 'pr-merge';
+    const highlight = special || entry.split || entry.type === 'branch';
+    const companion = !isCommit && entry.node && entries[index - 1] === entry.node &&
+      Math.abs(entry.time - entry.node.time) < 300_000;
+    if (index) x += companion ? 25 : highlight ? 105 : isCommit ? 59 : 47;
+    entry.x = x;
+    entry.index = index;
+    entry.clock = clock;
+    clock += companion ? .68 : special ? 4.1 : highlight ? 3.4 : isCommit ? 1.36 : 1.08;
+    commitCounts.push(commitCounts.at(-1) + Number(isCommit));
+    if (entry.node) {
+      if (!byAnchor.has(entry.node.id)) byAnchor.set(entry.node.id, []);
+      byAnchor.get(entry.node.id).push(entry);
+    }
+  });
+
+  const edges = [];
+  for (const to of sorted) {
+    to.parents.forEach((id, index) => {
+      const from = byId.get(id);
+      if (!from) return;
+      const divergent = to.lane !== from.lane;
+      const primaryWeight = from.primaryWeight && to.primaryWeight
+        ? (index === 0 ? to.primaryWeight : from.primaryWeight) : 0;
+      let color = to.color;
+      if (!primaryWeight && to.primaryWeight) color = from.color;
+      else if (!primaryWeight && divergent && to.parents.length > 1 && index > 0) color = from.color;
+      edges.push({
+        from, to, color, primaryWeight, phase: (from.index % 23) * 0.63 + to.color,
+        main: Boolean(primaryWeight && from.lane === 0 && to.lane === 0)
+      });
+    });
+  }
+  edges.sort((a, b) => a.from.x - b.from.x || a.to.x - b.to.x);
+  return { entries, nodes: sorted, edges: edgeIndex(edges), commitCounts, history, byAnchor,
+    primaryBranches: layout, authorGroups: indexAuthors(sorted) };
+}
