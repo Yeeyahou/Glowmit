@@ -189,3 +189,22 @@ export function buildGraph(history) {
   return { entries, nodes: sorted, edges: edgeIndex(edges), commitCounts, history, byAnchor,
     primaryBranches: layout, authorGroups: indexAuthors(sorted) };
 }
+
+export function makeSelection(graph, start, end) {
+  const first = graph.entries[start];
+  const last = graph.entries[end];
+  const units = last.clock - first.clock;
+  const seconds = units ? units * .22 : 2.1;
+  return { first, last, start, end, units, seconds };
+}
+
+export function pointInTime(graph, selection, progress) {
+  const { first, last, start, end, units } = selection;
+  const clock = first.clock + units * progress;
+  if (progress >= 1 || start === end) return { entry: last, x: last.x, clock };
+  const next = lowerBound(graph.entries, clock + 1e-8, 'clock');
+  const entry = graph.entries[Math.max(start, Math.min(end, next - 1))];
+  const after = graph.entries[entry.index + 1] ?? last;
+  const t = (clock - entry.clock) / (after.clock - entry.clock || 1);
+  return { entry, x: entry.x + (after.x - entry.x) * Math.min(1, Math.max(0, t)), clock };
+}
