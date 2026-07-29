@@ -43,3 +43,54 @@ async function pages(path, limit, signal) {
   }
   return { items, incomplete: Boolean(next) };
 }
+
+function httpsUrl(value, hosts) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.port && !url.username && !url.password &&
+      hosts.includes(url.hostname) ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function account(user) {
+  return user?.login ? {
+    login: user.login,
+    accountId: Number.isSafeInteger(user.id) ? user.id : undefined,
+    avatar: httpsUrl(user.avatar_url, ['avatars.githubusercontent.com', 'github.com'])
+  } : {};
+}
+
+function validSha(value) {
+  return shaPattern.test(value ?? '') && !/^0+$/.test(value) ? value : undefined;
+}
+
+function normalizeActivity(items, repo, known) {
+  const types = {
+    branch_creation: 'branch', branch_deletion: 'delete', push: 'push',
+    force_push: 'force-push', pr_merge: 'pr-merge', merge_queue_merge: 'pr-merge'
+  };
+  return items.flatMap(activity => {
+    const type = types[activity.activity_type || activity.push_type];
+    const time = Date.parse(activity.timestamp || activity.pushed_at || activity.created_at);
+    const ref = typeof activity.ref === 'string' ? activity.ref.replace(/^refs\/heads\//, '') : '';
+    if (!type || !Number.isFinite(time)) return [];
+    const before = validSha(activity.before);
+    const after = validSha(activity.after);
+    const anchor = known.has(after) ? after : type === 'delete' && known.has(before) ? before : undefined;
+    const compare = before && after && before !== after && type !== 'branch' && type !== 'pr-merge';
+    return [{
+      id: 'activity:' + activity.id,
+      type, time, ref, anchor, result: after, baseRef: type === 'pr-merge' ? ref : undefined,
+      ...account(activity.actor || activity.pusher),
+      url: compare ? repo.url + '/compare/' + before + '...' + after :
+        anchor ? repo.url + '/commit/' + anchor : undefined
+    }];
+  });
+}
+
+async function pullHistory(pull, base, signal) {
+  const result = await pages(base + '/issues/' + pull.number + '/timeline?per_page=100', 2, signal);
+  return { number: pull.number, ...result };
+}
