@@ -94,3 +94,111 @@ async function pullHistory(pull, base, signal) {
   const result = await pages(base + '/issues/' + pull.number + '/timeline?per_page=100', 2, signal);
   return { number: pull.number, ...result };
 }
+
+export async function collectEvents(repo, graph, signal) {
+  const base = '/repos/' + repo.fullName;
+  const budget = token ? { activities: 12, pulls: 10, commits: 12, timelines: 40 } :
+    { activities: 3, pulls: 3, commits: 4, timelines: 10 };
+  const commitsById = new Map(graph.commits.map(commit => [commit.id, commit]));
+  const { layout } = primaryPaths({ ...graph, events: [] }, commitsById, graph.commits.at(-1)?.id);
+  const peer = layout.find(branch => branch.name !== graph.defaultBranch)?.name;
+  const commitPages = Math.min(budget.commits, Math.max(peer ? 2 : 1, Math.ceil(graph.commits.length / 100)));
+  const peerPages = peer ? Math.floor(commitPages / 2) : 0;
+  const [activity, pulls, ...accounts] = await Promise.all([
+    pages(base + '/activity?per_page=100', budget.activities, signal),
+    pages(base + '/pulls?state=all&sort=updated&direction=desc&per_page=100', budget.pulls, signal),
+    pages(base + '/commits?per_page=100', commitPages - peerPages, signal),
+    ...(peer ? [pages(base + '/commits?per_page=100&sha=' + encodeURIComponent(peer), peerPages, signal)] : [])
+  ]);
+  const accountsBySha = new Map(accounts.flatMap(page => page.items)
+    .filter(item => item.author?.login).map(item => [item.sha, account(item.author)]));
+  for (const commit of graph.commits) Object.assign(commit, accountsBySha.get(commit.id));
+
+  const activities = normalizeActivity(activity.items, repo, commitsById);
+  const selected = pulls.items.slice(0, budget.timelines);
+  const timelines = new Map();
+  for (let offset = 0; offset < selected.length; offset += 5) {
+    const group = await Promise.all(selected.slice(offset, offset + 5).map(pull => pullHistory(pull, base, signal)));
+    for (const timeline of group) timelines.set(timeline.number, timeline);
+  }
+  const mergeActivity = new Map();
+  for (const event of activities) {
+    if (event.type === 'pr-merge' && event.result) {
+      const records = mergeActivity.get(event.result) || [];
+      records.push(event);
+      mergeActivity.set(event.result, records);
+    }
+  }
+  const merged = new Set();
+  const events = [];
+  const now = Date.now();
+
+  for (const pr of pulls.items) {
+    if (!Number.isInteger(pr.number)) continue;
+    const url = repo.url + '/pull/' + pr.number;
+    const common = {
+      number: pr.number, message: String(pr.title ?? '').slice(0, 300), ref: pr.head?.ref,
+      baseRef: pr.base?.ref, url
+    };
+    const opened = Date.parse(pr.created_at);
+    const mergeTime = Date.parse(pr.merged_at);
+    const timeline = timelines.get(pr.number)?.items ?? [];
+    if (Number.isFinite(opened)) {
+      events.push({ ...common, ...account(pr.user), type: 'pr-open', id: 'pr:' + pr.number + ':open', time: opened });
+    }
+    if (Number.isFinite(mergeTime)) {
+      const result = validSha(pr.merge_commit_sha);
+      const match = mergeActivity.get(result)?.find(event =>
+        !merged.has(event.id) && Math.abs(event.time - mergeTime) < 300_000 &&
+        (!event.ref || event.ref === pr.base?.ref));
+      if (match) merged.add(match.id);
+      const mergeEvent = timeline.find(entry => entry.event === 'merged');
+      events.push({
+        ...common, ...(match ? account({ login: match.login, id: match.accountId, avatar_url: match.avatar }) : {}),
+        ...account(pr.merged_by || mergeEvent?.actor), type: 'pr-merge',
+        id: 'pr:' + pr.number + ':merge', time: mergeTime, anchor: commitsById.has(result) ? result : undefined,
+        commitUrl: commitsById.has(result) ? repo.url + '/commit/' + result : undefined
+      });
+    }
+    const types = { closed: 'pr-close', reopened: 'pr-reopen', reviewed: 'pr-review' };
+    for (const event of timeline) {
+      const type = types[event.event];
+      const time = Date.parse(event.submitted_at || event.created_at);
+      if (!type || !Number.isFinite(time) || time > now + 86_400_000) continue;
+      if (type === 'pr-close' && Number.isFinite(mergeTime) && Math.abs(time - mergeTime) < 300_000) continue;
+      if (type === 'pr-review' && String(event.state).toLowerCase() === 'pending') continue;
+      events.push({
+        ...common, ...account(event.actor || event.user), type, time,
+        id: 'pr:' + pr.number + ':' + type + ':' + (event.id ?? time),
+        url: httpsUrl(event.html_url, ['github.com']) ?? url,
+        anchor: commitsById.has(event.commit_id) ? event.commit_id : undefined
+      });
+    }
+    const closed = Date.parse(pr.closed_at);
+    if (!Number.isFinite(mergeTime) && Number.isFinite(closed) &&
+        !timeline.some(event => event.event === 'closed' && Math.abs(Date.parse(event.created_at) - closed) < 300_000)) {
+      events.push({ ...common, type: 'pr-close', id: 'pr:' + pr.number + ':closed', time: closed });
+    }
+  }
+
+  for (const event of activities) if (!merged.has(event.id)) events.push(event);
+  const unique = [...new Map(events.map(event => [event.id, event])).values()];
+  reuseAuthorProfiles(graph.commits, unique);
+  return {
+    events: unique,
+    partialActivity: activity.incomplete || pulls.incomplete ||
+      selected.length !== pulls.items.length || [...timelines.values()].some(timeline => timeline.incomplete)
+  };
+}
+
+const authorCache = new Map();
+export async function commitAuthor(repo, sha, signal) {
+  if (!validSha(sha)) return {};
+  const key = repo.fullName.toLowerCase() + '/' + sha;
+  if (authorCache.has(key)) return authorCache.get(key);
+  const result = await readGitHub('/repos/' + repo.fullName + '/commits/' + sha, signal, { anonymous: true });
+  const author = account(result.data?.author);
+  if (result.status === 200) authorCache.set(key, author);
+  while (authorCache.size > 500) authorCache.delete(authorCache.keys().next().value);
+  return author;
+}
