@@ -59,3 +59,42 @@ export function parseGitLog(output, repository = '') {
   }
   return commits;
 }
+
+async function readCommitGraph(repo, signal) {
+  const directory = await mkdtemp(join(tmpdir(), 'glowmit-'));
+  const target = join(directory, 'repository');
+  try {
+    await git(['clone', '--bare', '--quiet', '--filter=tree:0', '--', repo.url + '.git', target], signal);
+    const [log, refs, head] = await Promise.all([
+      git(['-C', target, 'log', '--all', '--topo-order', '--reverse', '-z',
+        '--format=%H%x00%P%x00%ct%x00%at%x00%an%x00%ae%x00%s', '-n' + (maxCommits + 1)], signal),
+      git(['-C', target, 'for-each-ref', '--format=%(objectname)%09%(refname)', 'refs/heads/'], signal),
+      git(['-C', target, 'symbolic-ref', '--short', 'HEAD'], signal)
+    ]);
+    const commits = parseGitLog(log.stdout, repo.fullName.toLowerCase());
+    if (!commits.length) throw new HistoryError('empty', 'This repository has no commits yet.');
+    if (commits.length > maxCommits) {
+      throw new HistoryError('large', 'This repository has more than 100,000 commits. Try a smaller repository or the demo.');
+    }
+    const branches = refs.stdout.trim().split('\n').filter(Boolean).map(line => {
+      const [id, ref] = line.split('\t');
+      return { id, name: ref.slice('refs/heads/'.length) };
+    });
+    return { commits, branches, defaultBranch: head.stdout.trim() };
+  } catch (error) {
+    if (signal.aborted || error instanceof HistoryError) throw error;
+    const detail = String(error.stderr || '');
+    if (/does not have any commits|no commits|empty repository/i.test(detail)) {
+      throw new HistoryError('empty', 'This repository has no commits yet.');
+    }
+    if (/not found|could not read Username|Authentication failed/i.test(detail)) {
+      throw new HistoryError('missing', 'Public repository not found. Check the link and repository visibility.');
+    }
+    if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' || error.killed) {
+      throw new HistoryError('large', 'Loading this history took too long. Try a smaller repository.');
+    }
+    throw new HistoryError('network', 'Could not load history from GitHub. Check your connection and try again.');
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
