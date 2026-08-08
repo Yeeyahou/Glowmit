@@ -98,3 +98,28 @@ async function readCommitGraph(repo, signal) {
     await rm(directory, { recursive: true, force: true });
   }
 }
+
+export async function loadHistory(repository, signal, update) {
+  const key = repository.fullName.toLowerCase();
+  const cached = historyCache.get(key);
+  if (cached && Date.now() - cached.saved < cacheTime) return cached.data;
+
+  update('Checking repository');
+  const meta = await readGitHub('/repos/' + repository.fullName, signal, { anonymous: true, timeout: 5500 });
+  if (meta.status === 404 || meta.data?.private) {
+    throw new HistoryError('missing', 'Public repository not found. Check the link and repository visibility.');
+  }
+
+  update('Loading commit history');
+  const graph = await readCommitGraph(repository, signal);
+  signal.throwIfAborted();
+  update('Loading GitHub activity and pull requests');
+  const activity = await collectEvents(repository, graph, signal);
+  signal.throwIfAborted();
+  const data = {
+    ...graph, ...activity, repository, demo: false
+  };
+  historyCache.set(key, { saved: Date.now(), data });
+  while (historyCache.size > 5) historyCache.delete(historyCache.keys().next().value);
+  return data;
+}
