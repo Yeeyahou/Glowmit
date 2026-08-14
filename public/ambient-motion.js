@@ -57,3 +57,27 @@ function branchesFor(plan, cycle, copy) {
   }
   return branches;
 }
+
+export function ambientBranchOffset(branch, position) {
+  const out = smooth(clamp((position - branch.fork) / branch.bend, 0, 1));
+  if (branch.merge === null) return out;
+  const back = smooth(clamp((branch.merge - position) / (branch.bend * .95), 0, 1));
+  return out * back;
+}
+
+function branchAt(branch, plan, position) {
+  const { fork, merge, lag, speed } = branch;
+  const joined = merge !== null && position >= merge;
+  let head = fork + (position - fork) * speed;
+  if (merge !== null) {
+    const progress = clamp((position - fork) / (merge - fork), 0, 1);
+    head = position <= fork ? position : fork + (merge - fork) * progress *
+      (1 - lag * Math.sin(Math.PI * progress) ** 2);
+  }
+  const movement = joined ? position : head;
+  return {
+    ...branch, head, joined,
+    tail: Math.max(fork, movement - plan.branchTail),
+    trace: Math.max(fork, movement - plan.branchTail - plan.fade)
+  };
+}
