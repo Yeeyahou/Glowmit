@@ -28,3 +28,32 @@ export function planAmbientFlight(group, width, seed = 0) {
     copies: group.depth <= .4 ? 2 : 1
   };
 }
+
+function branchesFor(plan, cycle, copy) {
+  const { group, seed } = plan;
+  let state = (seed ^ Math.imul(Math.round(group.phase * 1000), 1597334677) ^
+    Math.imul(cycle + 1, 1103515245) ^ Math.imul(copy + 1, 214013)) >>> 0;
+  const random = () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+  const countRoll = random();
+  const count = countRoll < .10 ? 0 : countRoll < .46 ? 1 : countRoll < .88 ? 2 : 3;
+  const colorStep = Math.floor(random() * 8);
+  let lastFork = clamp(group.split + (random() - .5) * .52, firstFork, .58);
+  let side = random() < .5 ? -1 : 1;
+  const branches = [];
+  for (let index = 0; index < count; index += 1) {
+    if (index) lastFork += .056 + random() * .136;
+    if (lastFork > .81) break;
+    const merge = random() < .59 ? Math.min(1.09, lastFork + .27 + random() * .46) : null;
+    const speed = slowest + random() * .19;
+    branches.push({
+      fork: lastFork, merge, speed, side, bend: .10 + random() * .16,
+      height: .55 + random() * .83, lag: .055 + random() * .11,
+      color: (group.colors[index % group.colors.length] + colorStep + index) % 8
+    });
+    side *= -1;
+  }
+  return branches;
+}
