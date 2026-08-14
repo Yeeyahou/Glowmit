@@ -51,3 +51,19 @@ export function dot(ctx, x, y, radius, color, opacity) {
   ctx.arc(x, y, radius, 0, tau);
   ctx.fill();
 }
+
+function softLobe(ctx, x, y, rx, ry, angle, color, opacity, softness) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.scale(rx, ry);
+  const gradient = ctx.createRadialGradient(-.16, .09, 0, 0, 0, 1);
+  gradient.addColorStop(0, color + (softness > .7 ? '9f' : 'e6'));
+  gradient.addColorStop(.34, color + '64');
+  gradient.addColorStop(.68, color + '18');
+  gradient.addColorStop(1, color + '00');
+  ctx.globalAlpha = opacity;
+  ctx.fillStyle = gradient;
+  ctx.fillRect(-1, -1, 2, 2);
+  ctx.restore();
+}
