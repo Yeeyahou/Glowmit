@@ -81,3 +81,15 @@ function branchAt(branch, plan, position) {
     trace: Math.max(fork, movement - plan.branchTail - plan.fade)
   };
 }
+
+export function ambientFlightAt(plan, time, copy) {
+  const { entry, exit, speed, group } = plan;
+  const span = exit - entry;
+  const offset = group.phase - .29 - entry + copy * span / plan.copies;
+  const traveled = offset + time * speed;
+  const cycle = Math.floor(traveled / span);
+  const position = entry + traveled % span;
+  const main = { head: position, tail: position - plan.tail, trace: position - plan.tail - plan.fade };
+  const branches = branchesFor(plan, cycle, copy).map(branch => branchAt(branch, plan, position));
+  return { main, branches };
+}
