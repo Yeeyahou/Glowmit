@@ -23,3 +23,22 @@ export function mixColor(from, to, amount) {
   const value = (channel(16) << 16) | (channel(8) << 8) | channel(0);
   return '#' + value.toString(16).padStart(6, '0');
 }
+
+let lastLightness;
+let lastPalette;
+export function paletteFor(amount) {
+  if (amount <= 0) return dark;
+  if (amount >= 1) return light;
+  if (amount === lastLightness) return lastPalette;
+  lastLightness = amount;
+  lastPalette = {
+    main: mixColor(dark.main, light.main, amount),
+    core: mixColor(dark.core, light.core, amount),
+    branches: dark.branches.map((color, index) => mixColor(color, light.branches[index], amount))
+  };
+  return lastPalette;
+}
+
+function sway(phase) {
+  return Math.sin(phase) * .76 + Math.sin(phase * .48 + .9) * .24;
+}
