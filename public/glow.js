@@ -67,3 +67,27 @@ function softLobe(ctx, x, y, rx, ry, angle, color, opacity, softness) {
   ctx.fillRect(-1, -1, 2, 2);
   ctx.restore();
 }
+
+// Unequal, overlapping lobes move around a fixed tip. Their silhouette changes without moving the graph.
+export function aura(ctx, x, y, radius, color, opacity, time, phase, heading = 0, softness = .4) {
+  if (radius < 1 || opacity < .004) return;
+  const ct = Math.cos(heading);
+  const st = Math.sin(heading);
+  for (let layer = 0; layer < 3; layer += 1) {
+    const clock = time * (1.37 + layer * .63) + phase + layer * 2.39;
+    const along = radius * ((layer - 1) * .21 + sway(clock * 1.39) * .22);
+    const across = radius * sway(clock * .98 + 1.1) * (.17 + layer * .035);
+    softLobe(ctx, x + ct * along - st * across, y + st * along + ct * across,
+      radius * (1.06 + .24 * sway(clock + .37)), radius * (.40 + .15 * sway(clock * 1.31 + 2)),
+      heading + (layer - 1) * .78 + .54 * sway(clock * .72),
+      color, opacity * (layer === 1 ? .90 : .51), softness);
+  }
+}
+
+export function paint(ctx, color, width, opacity) {
+  if (opacity <= 0.003) return;
+  ctx.globalAlpha = opacity;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.stroke();
+}
