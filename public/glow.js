@@ -42,3 +42,12 @@ export function paletteFor(amount) {
 function sway(phase) {
   return Math.sin(phase) * .76 + Math.sin(phase * .48 + .9) * .24;
 }
+
+export function dot(ctx, x, y, radius, color, opacity) {
+  if (opacity <= 0 || radius <= 0) return;
+  ctx.fillStyle = color;
+  ctx.globalAlpha = opacity;
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, tau);
+  ctx.fill();
+}
