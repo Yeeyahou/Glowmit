@@ -119,3 +119,84 @@ export function drawAmbient(surface, time, lightness, motion) {
   }
   ctx.globalAlpha = 1;
 }
+
+function edgePosition(edge, x) {
+  return clamp((x - edge.from.x) / (edge.to.x - edge.from.x), 0, 1);
+}
+
+function edgeY(edge, x) {
+  return lerp(entryY(edge.from), entryY(edge.to), smooth(edgePosition(edge, x)));
+}
+
+function edgePath(ctx, edge, from, to, map) {
+  const first = map(from, edgeY(edge, from));
+  const end = map(to, edgeY(edge, to));
+  ctx.beginPath();
+  ctx.moveTo(first.x, first.y);
+  if (edge.from.lane === edge.to.lane) {
+    ctx.lineTo(end.x, end.y);
+  } else {
+    const a = edgePosition(edge, from);
+    const b = edgePosition(edge, to);
+    const rise = map(to, entryY(edge.to)).y - map(to, entryY(edge.from)).y;
+    const reach = (b - a) * 2 * rise;
+    const dx = (end.x - first.x) / 3;
+    // Exact sub-curve for the revealed portion of the connection.
+    ctx.bezierCurveTo(first.x + dx, first.y + reach * a * (1 - a),
+      end.x - dx, end.y - reach * b * (1 - b), end.x, end.y);
+  }
+  return { first, end };
+}
+
+export function framingScale(graph, selection, pose, width, height) {
+  const base = clamp(width / 700 + .97, 1.68, 2.38);
+  if (!width || !height) return base;
+  const window = Math.max(95, width * .59 / base);
+  const preview = clamp(width * .11 / base, 30, 89);
+  const left = Math.max(selection.first.x, pose.x - window);
+  const right = Math.min(selection.last.x, pose.x + preview);
+  const lanes = new Map();
+  let spread = 0;
+  const weight = (x, y) => {
+    if (Math.abs(y) < .01) return;
+    const reach = x <= pose.x ? window : preview;
+    const influence = smooth(clamp(1 - Math.abs(pose.x - x) / reach, 0, 1));
+    const level = y / laneSpacing;
+    const lane = Math.sign(level) * Math.max(1, Math.round(Math.abs(level)));
+    const presence = Math.min(1, Math.abs(level)) * influence;
+    lanes.set(lane, Math.max(lanes.get(lane) || 0, presence));
+    spread = Math.max(spread, Math.abs(y) * influence);
+  };
+  for (const edge of visibleEdges(graph.edges, left, right, [], 500)) {
+    if (edge.main) continue;
+    const start = Math.max(left, edge.from.x);
+    const end = Math.min(right, edge.to.x);
+    if (start > end) continue;
+    for (let step = 0; step <= 6; step += 1) {
+      const x = lerp(start, end, step / 6);
+      weight(x, edgeY(edge, x));
+    }
+    if (pose.x > start && pose.x < end) weight(pose.x, edgeY(edge, pose.x));
+  }
+  let index = lowerBound(graph.nodes, left, 'x');
+  for (; index < graph.nodes.length && graph.nodes[index].x <= right; index += 1) {
+    const node = graph.nodes[index];
+    weight(node.x, entryY(node));
+  }
+  const density = [...lanes.values()].reduce((sum, presence) => sum + presence, 0);
+  const room = Math.max(28, height * .5 - (height < 450 ? 91 : 113));
+  const fit = spread > 0 ? room / (spread * verticalRatio) : base;
+  return clamp(Math.min(fit, base / (1 + density * .27)), .11, base);
+}
+
+function activeFocus(graph, pose, selection) {
+  if (!pose.entry.parents) return entryY(pose.entry);
+  const next = graph.entries[pose.entry.index + 1];
+  const active = visibleEdges(graph.edges, pose.x, pose.x, [], 260).filter(edge => edge.to.x >= selection.first.x);
+  const incoming = next?.parents && active.find(edge => edge.to === next && edge.from === pose.entry);
+  const outgoing = active.find(edge => edge.from === pose.entry && edge.main) ??
+    active.find(edge => edge.from === pose.entry && edge.primaryWeight && edge.to.primaryName === pose.entry.primaryName) ??
+    active.find(edge => edge.from === pose.entry && edge.to.lane === pose.entry.lane) ??
+    active.find(edge => edge.to === pose.entry);
+  return incoming || outgoing ? edgeY(incoming ?? outgoing, pose.x) : entryY(pose.entry);
+}
