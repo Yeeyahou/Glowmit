@@ -200,3 +200,29 @@ function activeFocus(graph, pose, selection) {
     active.find(edge => edge.to === pose.entry);
   return incoming || outgoing ? edgeY(incoming ?? outgoing, pose.x) : entryY(pose.entry);
 }
+
+export function drawTimeline(surface, progress, { lightness, motion, time }) {
+  const { context: ctx, size: { width: w, height: h } } = surface;
+  if (!w || !h) return;
+  const palette = paletteFor(lightness);
+  const y = h - 2;
+  const x = lerp(6, w - 6, progress);
+  ctx.clearRect(0, 0, w, h);
+  ctx.lineCap = 'round';
+  line(ctx, 0, y, w, y);
+  paint(ctx, palette.main, 1, .22);
+
+  line(ctx, 0, y, x, y);
+  paint(ctx, palette.main, 30, lerp(.047, .025, lightness));
+  paint(ctx, palette.main, 12, lerp(.10, .074, lightness));
+  paint(ctx, palette.core, 2.2, .82);
+  const path = at => ({ x: at, y });
+  luminousTrail(ctx, path, Math.max(0, x - 155), x, {
+    palette, color: ink(palette, 0), lightness, motion, time, phase: .4,
+    main: true, strength: .65, thickness: .69, amplitude: .44, head: false
+  });
+  aura(ctx, x, y - .9, 37, ink(palette, 1), .25, motion ? time : 0, 2);
+  aura(ctx, x, y - .9, 17, palette.core, .72, motion ? time : 0, 1);
+  dot(ctx, x, y - 1.6, 3.2, palette.core, 1);
+  ctx.globalAlpha = 1;
+}
