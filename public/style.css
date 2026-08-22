@@ -130,3 +130,14 @@ button, a { -webkit-tap-highlight-color: transparent; }
 }
 .repo-field input:focus-visible { outline: none; }
 .repo-field input::placeholder { color: var(--quiet); opacity: 1; }
+.repo-field button {
+  display: grid; place-items: center; flex: 0 0 auto;
+  width: clamp(44px, 5.5vw, 53px); height: clamp(44px, 5.5vw, 53px);
+  border: 0; border-radius: 50%; color: var(--on-accent);
+  background: var(--accent);
+  box-shadow: 0 2px 25px var(--accent-soft);
+  transition: transform .2s ease, filter .2s ease;
+}
+.repo-field button:hover { transform: scale(1.045); filter: brightness(1.07); }
+.repo-field button svg { width: 23px; height: 23px; }
+.input-error { position: absolute; top: 100%; width: 100%; margin: 11px 0 0; color: var(--danger); font-size: .9rem; }
