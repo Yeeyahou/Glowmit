@@ -160,3 +160,27 @@ button, a { -webkit-tap-highlight-color: transparent; }
 @keyframes loading { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 .load-error { display: grid; justify-items: start; gap: 16px; padding: 0 0 15px; }
 .load-error p { color: var(--danger); }
+.range-ends { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.range-ends > div { display: grid; align-content: start; gap: 5px; min-width: 0; }
+.range-ends > div + div { text-align: right; }
+.range-ends label, .range-ends span { color: var(--muted); font-size: .8rem; }
+.range-ends strong { font-size: clamp(.91rem, 3.5vw, 1.17rem); font-variant-numeric: tabular-nums; }
+.range-ends span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.range-control { position: relative; height: 77px; margin: 12px 0 8px; }
+.range-control canvas { position: absolute; width: 100%; height: 55px; inset: 0 0 auto; }
+.range-rails { position: absolute; inset: auto 10px 14px; height: 3px; background: var(--line); border-radius: 9px; }
+.range-rails div { position: absolute; top: 0; bottom: 0; border-radius: inherit; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+.range-control input {
+  position: absolute; inset: auto 0 0; width: 100%; height: 31px;
+  margin: 0; appearance: none; background: transparent; pointer-events: none;
+}
+.range-control input::-webkit-slider-thumb { appearance: none; }
+.range-control input::-webkit-slider-thumb {
+  width: 20px; height: 20px; border-radius: 50%; background: var(--accent); border: 3px solid var(--surface);
+  pointer-events: auto; cursor: ew-resize; box-shadow: 0 0 0 1px var(--accent), 0 0 10px var(--accent-soft);
+}
+.range-control input::-moz-range-thumb {
+  width: 15px; height: 15px; border-radius: 50%; background: var(--accent); border: 2px solid var(--surface);
+  pointer-events: auto; cursor: ew-resize;
+}
+.range-control input:focus-visible { outline-offset: 2px; border-radius: 6px; }
