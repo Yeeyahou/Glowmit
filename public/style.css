@@ -194,3 +194,35 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .primary-button svg { width: 17px; height: 17px; }
 .secondary-button { background: var(--hover); color: var(--fg); border: 1px solid var(--line); font-size: .85rem; }
 .demo-button { margin-top: 13px; color: var(--muted); }
+
+.replay { position: fixed; inset: 0; overflow: hidden; }
+.replay-stage {
+  position: absolute; inset: 0; isolation: isolate;
+  background: var(--bg);
+}
+.replay-stage canvas { position: absolute; inset: 0; cursor: grab; touch-action: none; }
+.replay-stage canvas:active { cursor: grabbing; }
+.moment {
+  position: absolute; top: 0; left: 0; z-index: 1; pointer-events: none;
+  color: var(--fg); white-space: nowrap; font-size: clamp(.67rem, 2.3vw, .82rem);
+  font-variant-numeric: tabular-nums; font-weight: 620;
+  text-shadow: 0 1px 5px var(--bg), 0 0 9px var(--bg), 0 0 14px var(--bg);
+}
+.event-badges { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.event-badge {
+  pointer-events: auto; position: absolute; top: 0; left: 0;
+  width: 27px; height: 27px; display: grid; place-items: center; padding: 3px;
+  border: 1px solid var(--line); border-radius: 50% 50% 50% 3px;
+  color: var(--fg); background: var(--surface); box-shadow: 0 3px 12px var(--shadow);
+  text-decoration: none;
+}
+.event-badge.is-below { border-radius: 3px 50% 50% 50%; }
+.event-badge[aria-current="true"] {
+  width: 35px; height: 35px; padding: 4px;
+  border-color: color-mix(in srgb, var(--accent) 64%, transparent);
+  box-shadow: 0 0 16px var(--accent-soft), 0 3px 12px var(--shadow);
+}
+.event-badge:hover { border-color: var(--accent); }
+.avatar { display: grid; place-items: center; flex: 0 0 auto; width: 20px; height: 20px; border-radius: 50%; overflow: hidden; color: var(--accent); background: var(--accent-soft); font-size: .65rem; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.event-badge .avatar { width: 100%; height: 100%; }
