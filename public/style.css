@@ -102,3 +102,13 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .replay-tools .round-button:hover { background: var(--hover); border-color: var(--line); }
 .replay-tools svg { width: 17px; height: 17px; }
 .speed-button { font-size: .79rem; font-variant-numeric: tabular-nums; }
+
+.home, .setup { position: relative; display: grid; align-items: center; justify-items: center; padding: 80px var(--pad); }
+.home-form { width: min(100%, 672px); position: relative; text-align: center; transform: translateY(-1vh); }
+.home h1 {
+  margin: 0 0 clamp(25px, 4vw, 35px);
+  color: var(--fg);
+  font-size: clamp(1.64rem, 4.8vw, 3rem);
+  font-weight: 670; letter-spacing: -.048em; line-height: 1.2; text-wrap: balance;
+  text-shadow: 0 3px 24px var(--shadow);
+}
