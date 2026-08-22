@@ -153,3 +153,10 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .repo-identity svg { color: var(--accent); flex-shrink: 0; }
 .setup h1 { margin: 14px 0 26px; font-size: clamp(1.58rem, 5vw, 2.2rem); letter-spacing: -.06em; line-height: 1.2; }
 .setup h1:focus { outline: 0; }
+.loading { display: grid; gap: 14px; margin: 22px 0 25px; }
+.loading p, .load-error p { margin: 0; font-size: .92rem; color: var(--muted); }
+.loading-bar { height: 3px; overflow: hidden; border-radius: 6px; background: var(--accent-soft); }
+.loading-bar::after { content: ""; display: block; width: 35%; height: 100%; border-radius: inherit; background: var(--accent); animation: loading 1.7s ease-in-out infinite; }
+@keyframes loading { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+.load-error { display: grid; justify-items: start; gap: 16px; padding: 0 0 15px; }
+.load-error p { color: var(--danger); }
