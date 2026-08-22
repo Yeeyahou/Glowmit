@@ -226,3 +226,29 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .avatar { display: grid; place-items: center; flex: 0 0 auto; width: 20px; height: 20px; border-radius: 50%; overflow: hidden; color: var(--accent); background: var(--accent-soft); font-size: .65rem; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
 .event-badge .avatar { width: 100%; height: 100%; }
+.zoom-controls {
+  position: absolute; z-index: 3; display: flex; gap: 5px;
+  right: calc(var(--theme-gap) + var(--theme-button-size) + 8px);
+  bottom: calc(var(--theme-gap) + (var(--theme-button-size) - var(--zoom-button-size)) / 2);
+}
+.zoom-controls button { width: var(--zoom-button-size); height: var(--zoom-button-size); }
+.zoom-controls svg { width: 16px; height: 16px; }
+.zoom-controls [aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+
+.details {
+  position: absolute; z-index: 4; right: var(--pad); top: 80px;
+  width: min(345px, calc(100% - var(--pad) * 2)); max-height: calc(100% - 114px); overflow: auto;
+  border: 1px solid var(--line); border-radius: 17px; padding: 15px;
+  background: var(--surface); backdrop-filter: blur(20px); box-shadow: 0 16px 30px var(--shadow);
+}
+.details-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.details h2 { font-size: .96rem; margin: 0; }
+.details-top button { width: 32px; height: 32px; }
+.details-top svg { width: 15px; height: 15px; }
+.detail-item { display: grid; gap: 6px; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+.detail-who { display: flex; gap: 7px; align-items: center; font-weight: 620; font-size: .84rem; }
+.detail-item time, .detail-item small { color: var(--muted); font-size: .78rem; }
+.detail-item p { margin: 0; overflow-wrap: anywhere; font-size: .9rem; }
+.detail-links { display: flex; gap: 10px; flex-wrap: wrap; }
+.detail-links a { display: inline-flex; gap: 4px; align-items: center; color: var(--accent); font-size: .81rem; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.detail-links svg { width: 14px; height: 14px; }
