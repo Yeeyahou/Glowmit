@@ -112,3 +112,21 @@ button, a { -webkit-tap-highlight-color: transparent; }
   font-weight: 670; letter-spacing: -.048em; line-height: 1.2; text-wrap: balance;
   text-shadow: 0 3px 24px var(--shadow);
 }
+.repo-field {
+  align-items: center; display: flex; gap: 12px;
+  height: clamp(62px, 8vw, 74px); padding: 0 9px 0 clamp(19px, 3.1vw, 30px);
+  border: 1px solid var(--field-edge); border-radius: 999px;
+  background: var(--field);
+  box-shadow: 0 12px 60px -18px var(--shadow), inset 0 1px 0 var(--line), 0 0 52px -28px var(--accent);
+  backdrop-filter: blur(20px);
+  transition: border-color .2s ease, box-shadow .2s ease;
+}
+.repo-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), 0 0 38px -16px var(--accent); }
+.repo-field input {
+  flex: 1; min-width: 0; height: 100%; color: var(--fg); background: transparent;
+  border: 0; outline: 0; padding: 0;
+  font-family: ui-monospace, "SF Mono", Consolas, monospace;
+  font-size: clamp(.82rem, 2.8vw, 1.01rem);
+}
+.repo-field input:focus-visible { outline: none; }
+.repo-field input::placeholder { color: var(--quiet); opacity: 1; }
