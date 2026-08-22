@@ -141,3 +141,15 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .repo-field button:hover { transform: scale(1.045); filter: brightness(1.07); }
 .repo-field button svg { width: 23px; height: 23px; }
 .input-error { position: absolute; top: 100%; width: 100%; margin: 11px 0 0; color: var(--danger); font-size: .9rem; }
+
+.setup-card {
+  width: min(100%, 600px);
+  padding: clamp(23px, 5vw, 43px);
+  border: 1px solid var(--line); border-radius: 29px;
+  background: var(--surface); box-shadow: 0 22px 75px -26px var(--shadow);
+  backdrop-filter: blur(22px);
+}
+.repo-identity { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: .89rem; overflow-wrap: anywhere; }
+.repo-identity svg { color: var(--accent); flex-shrink: 0; }
+.setup h1 { margin: 14px 0 26px; font-size: clamp(1.58rem, 5vw, 2.2rem); letter-spacing: -.06em; line-height: 1.2; }
+.setup h1:focus { outline: 0; }
