@@ -264,3 +264,22 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .timeline input::-moz-range-thumb { width: 12px; height: 26px; background: transparent; border: 0; }
 .timeline input::-moz-range-track { background: transparent; }
 .timeline input:focus-visible { outline-offset: -3px; }
+
+@media (max-width: 560px) {
+  :root { --zoom-button-size: 38px; }
+  .setup-card { border-radius: 22px; }
+  .app-header { gap: 7px; }
+  .replay-tools { gap: 0; }
+  .replay-tools .round-button { width: 31px; height: 38px; }
+  :root[data-screen="replay"] .app-header > .round-button { width: 36px; height: 36px; }
+}
+
+@media (max-width: 340px) {
+  :root { --zoom-button-size: 32px; }
+  .zoom-controls { gap: 4px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; }
+  .loading-bar::after { animation: none; }
+}
