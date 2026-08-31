@@ -79,3 +79,27 @@ assert.equal(long.entries.length, 1300);
 assert.ok(longRange.seconds > 76, 'long replays must not be forced into a fixed time limit');
 assert.equal(pointInTime(long, longRange, .5 / longRange.seconds).x,
   pointInTime(long, shortRange, .5 / shortRange.seconds).x, 'the same elapsed time moves the same distance');
+
+const graph = buildGraph(demoHistory());
+const byId = new Map(graph.nodes.map(node => [node.id, node]));
+assert.equal(graph.nodes.length, 24);
+assert.equal(graph.nodes.filter(node => node.type === 'merge').length, 4);
+assert.ok(graph.nodes.filter(node => node.type === 'merge').every(node => node.lane === 0));
+for (const node of graph.nodes) for (const id of node.parents) {
+  assert.ok(byId.get(id).index < node.index, 'parents must play before their children');
+}
+const edges = visibleEdges(graph.edges, 0, Infinity);
+assert.equal(edges.length, 27);
+assert.ok(edges.some(edge => edge.from.lane !== edge.to.lane));
+const selection = makeSelection(graph, 2, graph.entries.length - 2);
+assert.equal(pointInTime(graph, selection, 0).entry, selection.first);
+assert.equal(pointInTime(graph, selection, 1).entry, selection.last);
+const merge = graph.nodes.find(node => node.type === 'merge');
+const seek = (merge.clock - selection.first.clock) / selection.units;
+assert.equal(pointInTime(graph, selection, seek).entry, merge);
+
+const full = makeSelection(graph, 0, graph.entries.length - 1);
+const opening = pointInTime(graph, full, 0);
+const mergeFraction = (merge.clock - full.first.clock) / full.units;
+const junction = pointInTime(graph, full, mergeFraction);
+let curves = 0;
