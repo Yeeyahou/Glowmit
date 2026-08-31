@@ -37,3 +37,45 @@ reuseAuthorProfiles([...commits, other, ...ambiguous], []);
 assert.equal(commits[0].avatar, commits[1].avatar);
 assert.equal(other.avatar, undefined, 'a matching display name does not identify an account');
 assert.equal(ambiguous[2].login, undefined, 'conflicting identities cannot fill missing profiles');
+
+function branchingHistory(mainCount, devCount, events = []) {
+  const time = Date.UTC(2026, 6, 1);
+  const root = { id: 'root', parents: [], time };
+  const commits = [root];
+  const branches = [];
+  for (const [name, count] of [['main', mainCount], ['dev', devCount]]) {
+    if (!count) continue;
+    let parent = root.id;
+    for (let index = 1; index <= count; index += 1) {
+      const id = name + index;
+      commits.push({ id, parents: [parent], time: time + index * 60_000 });
+      parent = id;
+    }
+    branches.push({ name, id: parent });
+  }
+  return { commits, branches, events, demo: true, defaultBranch: 'main' };
+}
+
+for (const [counts, expected] of [
+  [[6, 30], [['dev', 0, 6], ['main', .64, 4]]],
+  [[30, 6], [['main', 0, 6], ['dev', .64, 4]]],
+  [[12, 12], [['main', -.45, 5], ['dev', .45, 5]]]
+]) {
+  const result = buildGraph(branchingHistory(...counts));
+  assert.deepEqual(result.primaryBranches.map(branch => [branch.name, branch.lane, branch.weight]), expected);
+  const nodes = new Map(result.nodes.map(node => [node.id, node]));
+  assert.equal(nodes.get('root').lane, 0, 'shared history stays centered');
+  const tracks = visibleEdges(result.edges, 0, Infinity);
+  for (const [name, lane, weight] of expected) {
+    assert.equal(nodes.get(name + '1').lane, lane);
+    assert.ok(tracks.some(edge => edge.to.primaryName === name && edge.primaryWeight === weight));
+  }
+}
+
+const long = buildGraph(branchingHistory(1299, 0));
+const longRange = makeSelection(long, 0, long.entries.length - 1);
+const shortRange = makeSelection(long, 0, 5);
+assert.equal(long.entries.length, 1300);
+assert.ok(longRange.seconds > 76, 'long replays must not be forced into a fixed time limit');
+assert.equal(pointInTime(long, longRange, .5 / longRange.seconds).x,
+  pointInTime(long, shortRange, .5 / shortRange.seconds).x, 'the same elapsed time moves the same distance');
