@@ -359,29 +359,44 @@ function drawJunctions(ctx, graph, selection, cutoff, map, frame, style) {
   }
 }
 
-export function drawTimeline(surface, progress, { lightness, motion, time }) {
+export function drawTimeline(surface, progress, { lightness, motion, time, reveal = 0, pointerX }) {
   const { context: ctx, size: { width: w, height: h } } = surface;
   if (!w || !h) return;
   const palette = paletteFor(lightness);
-  const y = h - 2;
+  const color = primaryFringe(palette, lightness);
+  const core = mainCore(lightness);
+  const baseline = h - 2.4;
+  const y = baseline - 15 * reveal;
   const x = lerp(6, w - 6, progress);
   ctx.clearRect(0, 0, w, h);
   ctx.lineCap = 'round';
-  line(ctx, 0, y, w, y);
-  paint(ctx, palette.main, 1, .22);
+  line(ctx, 0, baseline, w, baseline);
+  paint(ctx, palette.main, .8, lerp(.22, .105, reveal));
+  if (reveal > .01) {
+    line(ctx, 6, y, w - 6, y);
+    paint(ctx, color, 15, .07 * reveal);
+    paint(ctx, core, 1, .24 * reveal);
+  }
 
-  line(ctx, 0, y, x, y);
-  paint(ctx, palette.main, 30, lerp(.047, .025, lightness));
-  paint(ctx, palette.main, 12, lerp(.10, .074, lightness));
-  paint(ctx, palette.core, 2.2, .82);
-  const path = at => ({ x: at, y });
-  luminousTrail(ctx, path, Math.max(0, x - 155), x, {
-    palette, color: ink(palette, 0), lightness, motion, time, phase: .4,
-    main: true, strength: .65, thickness: .69, amplitude: .44, head: false
+  line(ctx, 3, y, x, y);
+  paint(ctx, color, lerp(14, 24, reveal), lerp(.065, .10, reveal));
+  paint(ctx, color, lerp(4.2, 7.1, reveal), lerp(.20, .32, reveal));
+  paint(ctx, core, lerp(1.5, 2.1, reveal), .79);
+  luminousTrail(ctx, at => ({ x: at, y }), Math.max(1, x - lerp(120, 235, reveal)), x, {
+    palette, color, coreColor: core, lightness, motion, time, phase: .4,
+    main: true, strength: lerp(.31, .59, reveal), thickness: lerp(.46, .73, reveal), amplitude: .59, head: false
   });
-  aura(ctx, x, y - .9, 37, ink(palette, 1), .25, motion ? time : 0, 2);
-  aura(ctx, x, y - .9, 17, palette.core, .72, motion ? time : 0, 1);
-  dot(ctx, x, y - 1.6, 3.2, palette.core, 1);
+  if (pointerX !== undefined && reveal > .02 && Math.abs(x - pointerX) > 19) {
+    const at = clamp(pointerX, 6, w - 6);
+    const reflection = ctx.createLinearGradient(at - 35, y, at + 35, y);
+    reflection.addColorStop(0, color + '00');
+    reflection.addColorStop(.5, core);
+    reflection.addColorStop(1, color + '00');
+    line(ctx, at - 35, y, at + 35, y);
+    paint(ctx, reflection, 3, .42 * reveal);
+  }
+  drawFlame(ctx, x, y, { size: lerp(3.5, 6.6, reveal), color, core, lightness,
+    opacity: lerp(.81, 1, reveal), time: motion ? time : 0, phase: 1.47 });
   ctx.globalAlpha = 1;
 }
 
