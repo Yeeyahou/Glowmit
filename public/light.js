@@ -280,6 +280,40 @@ function edgeSpark(ctx, edge, from, to, map, color, core, strength) {
   softDot(ctx, end.x, end.y, 5, core, .94 * strength);
 }
 
+function mergeFlash(ctx, x, y, age, incoming, style) {
+  const { palette, warmFringe, primaryCore, pathScale, lightness, motion, time } = style;
+  const phase = clamp(age / (motion ? 1.08 : .5), 0, 1);
+  const energy = (1 - phase) ** 1.65;
+  const radius = (motion ? 174 : 98) * pathScale;
+  const color = incoming.find(edge => !edge.primaryWeight)?.color;
+  const tint = color === undefined ? warmFringe : ink(palette, color);
+  if (motion) {
+    for (const [i, edge] of incoming.slice(0, 3).entries()) {
+      const hue = edge.primaryWeight ? warmFringe : ink(palette, edge.color);
+      const offset = Math.sign(edge.from.lane - edge.to.lane) * 15 * pathScale;
+      aura(ctx, x - 12 * pathScale, y + offset, radius * .68, hue, .44 * energy, time, 2 + i * 2.35);
+    }
+    const expansion = smooth(clamp(phase * 1.5, 0, 1));
+    const wave = (1 - phase) ** 2 * smooth(clamp(phase / .08, 0, 1));
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(1.52, .64);
+    ctx.beginPath();
+    ctx.arc(0, 0, (16 + 108 * expansion) * pathScale, 0, Math.PI * 2);
+    paint(ctx, tint, 7 * pathScale, .12 * wave);
+    paint(ctx, primaryCore, 1.35 * pathScale, .5 * wave);
+    ctx.restore();
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(2.65, .28);
+    softDot(ctx, 0, 0, 60 * pathScale, primaryCore, .63 * energy);
+    ctx.restore();
+  }
+  aura(ctx, x, y, radius, tint, energy * lerp(.61, .45, lightness), motion ? time : 0, 5);
+  softDot(ctx, x, y, (33 + 17 * phase) * pathScale, primaryCore, .72 * energy);
+  softDot(ctx, x, y, 12 * pathScale, primaryCore, energy);
+}
+
 export function drawTimeline(surface, progress, { lightness, motion, time }) {
   const { context: ctx, size: { width: w, height: h } } = surface;
   if (!w || !h) return;
