@@ -165,6 +165,30 @@ function edgeY(edge, x) {
   return lerp(entryY(edge.from), entryY(edge.to), smooth(edgePosition(edge, x)));
 }
 
+export function replayTrail(graph, edge, from, to, map) {
+  const edges = [edge];
+  let first = edge;
+  while (first.from.x > from) {
+    // A new branch starts at its fork; every other tail continues through its first parents.
+    if (first.from.split && first.from.lane !== first.to.lane && first.to.type !== 'merge') break;
+    const parent = graph.firstParentEdges.get(first.from.id);
+    if (!parent) break;
+    edges.push(parent);
+    first = parent;
+  }
+  const start = Math.max(from, first.from.x);
+  let index = edges.length - 1;
+  return {
+    start,
+    path(x) {
+      while (index > 0 && x > edges[index].to.x) index -= 1;
+      while (index < edges.length - 1 && x < edges[index].from.x) index += 1;
+      const at = clamp(x, start, to);
+      return map(at, edgeY(edges[index], at));
+    }
+  };
+}
+
 function edgePath(ctx, edge, from, to, map) {
   const first = map(from, edgeY(edge, from));
   const end = map(to, edgeY(edge, to));
