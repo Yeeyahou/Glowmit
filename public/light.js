@@ -189,13 +189,16 @@ export function replayTrail(graph, edge, from, to, map) {
   };
 }
 
-function edgePath(ctx, edge, from, to, map) {
+function edgePath(ctx, edge, from, to, map, bloom) {
   const first = map(from, edgeY(edge, from));
   const end = map(to, edgeY(edge, to));
   ctx.beginPath();
   ctx.moveTo(first.x, first.y);
+  bloom?.beginPath();
+  bloom?.moveTo(first.x, first.y);
   if (edge.from.lane === edge.to.lane) {
     ctx.lineTo(end.x, end.y);
+    bloom?.lineTo(end.x, end.y);
   } else {
     const a = edgePosition(edge, from);
     const b = edgePosition(edge, to);
@@ -204,6 +207,8 @@ function edgePath(ctx, edge, from, to, map) {
     const dx = (end.x - first.x) / 3;
     // Exact sub-curve for the revealed portion of the connection.
     ctx.bezierCurveTo(first.x + dx, first.y + reach * a * (1 - a),
+      end.x - dx, end.y - reach * b * (1 - b), end.x, end.y);
+    bloom?.bezierCurveTo(first.x + dx, first.y + reach * a * (1 - a),
       end.x - dx, end.y - reach * b * (1 - b), end.x, end.y);
   }
   return { first, end };
