@@ -10,6 +10,14 @@ const primaryCore = mixColor('#ffffff', '#ffd34d', .10);
 const warmCore = mixColor('#ffffff', '#ffd34d', .10);
 const mainCore = lightness => mixColor(warmCore, '#302d35', lightness);
 const primaryFringe = (palette, lightness) => mixColor('#f2e8c5', palette.main, lightness);
+const dustPerBand = 42;
+const dust = Array.from({ length: dustPerBand * 2 }, (_, index) => {
+  const seed = offset => {
+    const value = Math.sin((index + 1) * 47.29 + offset * 113.81) * 43758.5453;
+    return value - Math.floor(value);
+  };
+  return { x: seed(0), y: seed(1), depth: seed(2), phase: seed(3) * Math.PI * 2, pace: seed(4) };
+});
 
 export function canvasSurface(canvas, redraw, { bloom = false, maxDensity = 2 } = {}) {
   const context = canvas.getContext('2d');
@@ -31,6 +39,33 @@ export function canvasSurface(canvas, redraw, { bloom = false, maxDensity = 2 } 
   observer.observe(canvas);
   resize();
   return { context, size, resize, bloom: bloom ? createBloomBuffer(canvas.ownerDocument) : undefined };
+}
+
+export function drawDust(surface, time, lightness, bottom) {
+  const { context: ctx, size: { width, height } } = surface;
+  if (!width || !height) return;
+  const color = mainCore(lightness);
+  const count = clamp(Math.round(width / 34), 10, dustPerBand);
+  const offset = bottom ? dustPerBand : 0;
+  const span = width + 12;
+  ctx.clearRect(0, 0, width, height);
+  for (let i = 0; i < count; i += 1) {
+    const grain = dust[offset + i];
+    const drift = time * (2.4 + 6 * grain.pace) * (bottom ? -1 : 1);
+    const position = grain.x * span + drift;
+    const pass = Math.floor(position / span);
+    const x = position - pass * span - 6;
+    const y = height * (.14 + grain.y * .72) + 4 * Math.sin(time * (.17 + grain.pace * .24) + grain.phase);
+    // Only choose a new size when the grain wraps outside the viewport.
+    const seed = Math.sin(grain.phase * 71.37 + pass * 17.19) * 43758.5453;
+    const chance = seed - Math.floor(seed);
+    const scale = 1 + 2 * clamp((chance - .77) / .22, 0, 1) ** 3;
+    const radius = (.55 + .48 * grain.depth) * scale;
+    const flicker = .84 + .16 * Math.sin(time * .64 + grain.phase);
+    const opacity = (.22 + .28 * grain.depth) * lerp(1, .79, lightness) * flicker * lerp(1, .58, (scale - 1) / 2);
+    dot(ctx, x, y, radius, color, opacity);
+  }
+  ctx.globalAlpha = 1;
 }
 
 function line(ctx, x1, y1, x2, y2) {
