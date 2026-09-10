@@ -314,6 +314,51 @@ function mergeFlash(ctx, x, y, age, incoming, style) {
   softDot(ctx, x, y, 12 * pathScale, primaryCore, energy);
 }
 
+function drawJunctions(ctx, graph, selection, cutoff, map, frame, style) {
+  const { scale, motion, palette, warmFringe, primaryCore, pathScale } = style;
+  const before = motion ? .26 : 0;
+  const unitsPerSecond = replaySpeed / scale;
+  const start = Math.max(selection.first.x, cutoff - 1.08 * unitsPerSecond);
+  const end = Math.min(selection.last.x, cutoff + before * unitsPerSecond);
+  const first = lowerBound(graph.entries, start, 'x');
+  for (let index = first; index < graph.entries.length; index += 1) {
+    const entry = graph.entries[index];
+    if (entry.x > end) break;
+    const merge = entry.type === 'merge' || entry.type === 'pr-merge';
+    const age = (cutoff - entry.x) / unitsPerSecond;
+    const { x, y } = map(entry.x, entryY(entry));
+    if (x < -210 || x > frame.width + 210 || y < -210 || y > frame.height + 210) continue;
+    if (entry.type === 'pr-merge' && entry.node?.type === 'merge' &&
+        Math.abs(entry.node.time - entry.time) < 300_000 && entry.node.index >= selection.start) continue;
+    const junction = graph.junctions.get(entry.id);
+    if (merge && age < 0 && junction) {
+      const charge = smooth(clamp(1 + age / before, 0, 1));
+      for (const edge of junction.incoming.slice(0, 3)) {
+        const from = Math.max(edge.from.x, selection.first.x, cutoff - 92 / scale);
+        const color = edge.primaryWeight ? warmFringe : ink(palette, edge.color);
+        edgeSpark(ctx, edge, from, cutoff, map, color, primaryCore, .89 * charge);
+      }
+    } else if (merge && age >= 0) {
+      mergeFlash(ctx, x, y, age, junction?.incoming ?? [], style);
+    }
+    if (motion && entry.split && age >= 0 && age < .58 && junction) {
+      const phase = age / .58;
+      const strength = (1 - phase ** 2) * smooth(clamp((age + .018) / .10, 0, 1));
+      softDot(ctx, x, y, 21 * pathScale, primaryCore, .44 * strength);
+      const branches = junction.outgoing.filter(edge => edge.to.lane !== entry.lane).slice(0, 3);
+      for (const edge of branches) {
+        const color = edge.primaryWeight ? warmFringe : ink(palette, edge.color);
+        const tip = Math.min(edge.to.x, selection.last.x, cutoff + 46 / scale, entry.x + (20 + 155 * phase) / scale);
+        edgeSpark(ctx, edge, entry.x, tip, map, color, color, strength);
+      }
+    } else if (!merge && !entry.parents && age >= 0 && age < .28) {
+      const color = ink(palette, entry.node?.color ?? 1);
+      softDot(ctx, x, y, 24 * pathScale, color, .53 * (1 - age / .28));
+      dot(ctx, x, y, 3.4 * pathScale, mixColor(palette.core, color, style.lightness), .81);
+    }
+  }
+}
+
 export function drawTimeline(surface, progress, { lightness, motion, time }) {
   const { context: ctx, size: { width: w, height: h } } = surface;
   if (!w || !h) return;
