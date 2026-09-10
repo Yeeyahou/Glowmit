@@ -267,6 +267,19 @@ function activeFocus(graph, pose, selection) {
   return incoming || outgoing ? edgeY(incoming ?? outgoing, pose.x) : entryY(pose.entry);
 }
 
+function edgeSpark(ctx, edge, from, to, map, color, core, strength) {
+  if (to - from < .5 || strength < .01) return;
+  const { first, end } = edgePath(ctx, edge, from, to, map);
+  const fade = ctx.createLinearGradient(first.x, first.y, end.x, end.y);
+  fade.addColorStop(0, color + '00');
+  fade.addColorStop(.55, color + '8c');
+  fade.addColorStop(1, core);
+  paint(ctx, fade, 10, .26 * strength);
+  paint(ctx, fade, 3.1, .88 * strength);
+  softDot(ctx, end.x, end.y, 15, color, .49 * strength);
+  softDot(ctx, end.x, end.y, 5, core, .94 * strength);
+}
+
 export function drawTimeline(surface, progress, { lightness, motion, time }) {
   const { context: ctx, size: { width: w, height: h } } = surface;
   if (!w || !h) return;
