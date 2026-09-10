@@ -1,5 +1,5 @@
-import { lowerBound, visibleEdges } from './graph.js';
-import { aura, clamp, dot, ink, lerp, luminousTrail, mixColor, paint, paletteFor, smooth, smoothPath } from './glow.js';
+import { lowerBound, replaySpeed, visibleEdges } from './graph.js';
+import { aura, clamp, createBloomBuffer, dot, drawFlame, ink, lerp, luminousTrail, mixColor, paint, paletteFor, smooth, smoothPath, softDot } from './glow.js';
 import { ambientBranchOffset, ambientFlightAt, ambientGroups, planAmbientFlight } from './ambient-motion.js';
 
 const laneSpacing = 75;
@@ -7,15 +7,17 @@ const verticalRatio = .72;
 const entryY = item => (item.lane ?? item.node?.lane ?? -0.66) * laneSpacing;
 const ambientSeed = Math.floor(Math.random() * 4294967296);
 const primaryCore = mixColor('#ffffff', '#ffd34d', .10);
+const warmCore = mixColor('#ffffff', '#ffd34d', .10);
+const mainCore = lightness => mixColor(warmCore, '#302d35', lightness);
 const primaryFringe = (palette, lightness) => mixColor('#f2e8c5', palette.main, lightness);
 
-export function canvasSurface(canvas, redraw) {
+export function canvasSurface(canvas, redraw, { bloom = false, maxDensity = 2 } = {}) {
   const context = canvas.getContext('2d');
   const size = { width: 0, height: 0 };
   function resize() {
     const { width, height } = canvas.getBoundingClientRect();
     if (!width || !height) return;
-    const density = Math.min(window.devicePixelRatio || 1, 2);
+    const density = Math.min(window.devicePixelRatio || 1, maxDensity);
     if (canvas.width !== Math.round(width * density) || canvas.height !== Math.round(height * density)) {
       canvas.width = Math.round(width * density);
       canvas.height = Math.round(height * density);
@@ -28,7 +30,7 @@ export function canvasSurface(canvas, redraw) {
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   resize();
-  return { context, size, resize };
+  return { context, size, resize, bloom: bloom ? createBloomBuffer(canvas.ownerDocument) : undefined };
 }
 
 function line(ctx, x1, y1, x2, y2) {
