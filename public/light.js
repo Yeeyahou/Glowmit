@@ -6,7 +6,6 @@ const laneSpacing = 75;
 const verticalRatio = .72;
 const entryY = item => (item.lane ?? item.node?.lane ?? -0.66) * laneSpacing;
 const ambientSeed = Math.floor(Math.random() * 4294967296);
-const primaryCore = mixColor('#ffffff', '#ffd34d', .10);
 const warmCore = mixColor('#ffffff', '#ffd34d', .10);
 const mainCore = lightness => mixColor(warmCore, '#302d35', lightness);
 const primaryFringe = (palette, lightness) => mixColor('#f2e8c5', palette.main, lightness);
@@ -101,14 +100,14 @@ function paintAmbientFlight(ctx, plan, travel, slot, w, h, time, palette, lightn
   const nearInput = 1 - .62 * Math.exp(-((main.head - .51) ** 2 * 18 + (y(main.head) / h - .48) ** 2 * 29));
   const strength = (.22 + .58 * depth) * nearInput * (slot ? .84 : 1);
   const options = {
-    palette, color: palette.main, main: true, phase: phase * 12 + slot * 5.4, time, strength,
+    palette, color: primaryFringe(palette, lightness), main: true, phase: phase * 12 + slot * 5.4, time, strength,
     thickness: .29 + depth * 1.27, softness: 1 - depth * .91,
     motion: motion && depth > .42, head: true, lightness, amplitude: .77
   };
   if (onScreen(main, plan.haloMargin)) {
-    ambientTrace(ctx, path, main.trace * w, main.head * w, palette.main, strength * depth * shade);
+    ambientTrace(ctx, path, main.trace * w, main.head * w, options.color, strength * depth * shade);
     luminousTrail(ctx, path, main.tail * w, main.head * w, {
-      ...options, strength: strength * shade, thickness: options.thickness * lerp(1, .87, lightness)
+      ...options, coreColor: mainCore(lightness), strength: strength * shade, thickness: options.thickness * lerp(1, .87, lightness)
     });
   }
 
@@ -215,7 +214,7 @@ function edgePath(ctx, edge, from, to, map, bloom) {
 }
 
 export function framingScale(graph, selection, pose, width, height) {
-  const base = clamp(width / 700 + .97, 1.68, 2.38);
+  const base = clamp(width / 720 + 1.50, 2.18, 3.05);
   if (!width || !height) return base;
   const window = Math.max(95, width * .59 / base);
   const preview = clamp(width * .11 / base, 30, 89);
@@ -252,7 +251,7 @@ export function framingScale(graph, selection, pose, width, height) {
   const density = [...lanes.values()].reduce((sum, presence) => sum + presence, 0);
   const room = Math.max(28, height * .5 - (height < 450 ? 91 : 113));
   const fit = spread > 0 ? room / (spread * verticalRatio) : base;
-  return clamp(Math.min(fit, base / (1 + density * .27)), .11, base);
+  return clamp(Math.min(fit, base / (1 + density * .15)), .11, base);
 }
 
 function activeFocus(graph, pose, selection) {
@@ -402,13 +401,14 @@ export function drawTimeline(surface, progress, { lightness, motion, time, revea
 
 export function drawReplay(surface, graph, selection, pose, view, options) {
   const { context: ctx, size: { width: w, height: h } } = surface;
-  const { progress, lightness = 0, motion, selected } = options;
+  const { progress, lightness = 0, motion, selected, visualTime } = options;
   if (!w || !h) return null;
   const palette = paletteFor(lightness);
   const warmFringe = primaryFringe(palette, lightness);
+  const primaryCore = mainCore(lightness);
   const scale = view.scale;
   const cursorY = activeFocus(graph, pose, selection);
-  const screenTarget = Math.min(w * .63, (pose.x - selection.first.x) * scale + w * .15);
+  const screenTarget = view.cursorX ?? Math.min(w * .63, (pose.x - selection.first.x) * scale + w * .15);
   const anchorX = view.follow ? pose.x - screenTarget / scale : view.left;
   const verticalScale = scale * verticalRatio;
   const map = (x, y) => ({ x: (x - anchorX) * scale, y: y * verticalScale + h / 2 });
@@ -421,36 +421,29 @@ export function drawReplay(surface, graph, selection, pose, view, options) {
   ctx.clearRect(0, 0, w, h);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+  const bloom = surface.bloom?.begin(w, h);
 
   const heads = [];
+  const headHits = [];
   const visible = visibleEdges(graph.edges, Math.max(start, left), Math.min(cutoff, right));
-  const pathScale = clamp(Math.sqrt(scale / 1.65), .36, 1.27);
+  const pathScale = clamp(Math.sqrt(scale / 1.65), .36, 1.39);
   for (const edge of visible) {
     const from = Math.max(edge.from.x, left, start);
     const to = Math.min(edge.to.x, right, cutoff, stop);
     if (to <= from) continue;
-    const { first, end } = edgePath(ctx, edge, from, to, map);
+    const { first, end } = edgePath(ctx, edge, from, to, map, bloom);
     if (Math.max(first.y, end.y) < -100 || Math.min(first.y, end.y) > h + 100) continue;
     const primary = edge.primaryWeight > 0;
     const color = primary ? warmFringe : ink(palette, edge.color);
     const coreColor = primary ? primaryCore : mixColor(palette.core, color, lightness);
     const weight = primary ? edge.primaryWeight / 6 : 1;
-    if (scale > .34) {
-      paint(ctx, color, (primary ? 42 * weight : 27) * pathScale, primary ? .031 : lerp(.031, .021, lightness));
-      paint(ctx, color, (primary ? 22 * weight : 15) * pathScale, lerp(.068, .065, lightness));
+    if (bloom) {
+      paint(bloom, color, (primary ? 19 * weight : 11) * pathScale, .19);
+      paint(bloom, coreColor, (primary ? 9 * weight : 5) * pathScale, .31);
     }
-    paint(ctx, color, (primary ? 10.4 * weight : 4.5) * pathScale, primary ? lerp(.36, .53, lightness) : .39);
     const lineWidth = primary ? edge.primaryWeight : 1.8;
-    const coreStrength = primary ? lerp(.86, .82, lightness) : lerp(.63, .76, lightness);
-    paint(ctx, coreColor, lineWidth * pathScale, coreStrength);
-    if (scale > .65 && end.x - first.x > 14) {
-      const pools = ctx.createLinearGradient(first.x, first.y, end.x, end.y);
-      pools.addColorStop(0, color + '0a');
-      pools.addColorStop(.32, color + '89');
-      pools.addColorStop(.74, color + '17');
-      pools.addColorStop(1, color + '3a');
-      paint(ctx, pools, (primary ? 18 * weight : 11) * pathScale, lerp(.27, .135, lightness));
-    }
+    paint(ctx, color, (lineWidth + 2.6) * pathScale, .18);
+    paint(ctx, coreColor, lineWidth * pathScale * .78, primary ? .82 : lerp(.63, .76, lightness));
 
     if (edge.from.x < start && from === start) {
       line(ctx, first.x - 19, first.y, first.x - 12, first.y);
@@ -460,23 +453,25 @@ export function drawReplay(surface, graph, selection, pose, view, options) {
     }
     if (to === cutoff && edge.to.x >= cutoff && cutoff >= left && cutoff <= right && scale > .22 &&
         end.y >= -94 && end.y <= h + 94) {
-      heads.push({ edge, from, to, color });
+      heads.push({ edge, to, color });
+      headHits.push({ ...end, branchName: edge.branchName, radius: Math.max(15, (primary ? 13 : 11) * pathScale) });
     }
   }
 
-  for (const { edge, from, to, color } of heads) {
-    const sinceSplit = clamp((cutoff - edge.from.x) / 75, 0, 1);
-    const untilMerge = edge.to.type === 'merge' ? clamp((edge.to.x - cutoff) / 96, 0, 1) : 1;
-    const amplitude = .19 + .81 * Math.min(sinceSplit, untilMerge);
+  for (const { edge, to, color } of heads) {
     const primary = edge.primaryWeight > 0;
-    const trailFrom = Math.max(from, to - (primary ? 285 : 215) / scale);
-    const path = x => map(x / scale, edgeY(edge, x / scale));
-    luminousTrail(ctx, path, trailFrom * scale, to * scale, {
+    const trail = replayTrail(graph, edge, Math.max(start, left, to - (primary ? 285 : 215) / scale), to, map);
+    const merging = edge.to.type === 'merge' && edge.from.lane !== edge.to.lane;
+    const amplitude = merging ? .25 + .75 * smooth(clamp((edge.to.x - cutoff) * scale / 115, 0, 1)) : 1;
+    const lane = merging ? edge.from.lane : edge.to.lane;
+    luminousTrail(ctx, x => trail.path(x / scale), trail.start * scale, to * scale, {
       palette, color, lightness, motion, strength: .95,
       thickness: pathScale * (primary ? edge.primaryWeight * .255 : .94), main: primary,
-      time, phase: edge.phase, amplitude, head: true, coreColor: primary ? primaryCore : undefined
+      time, tipTime: visualTime, phase: lane * 1.31 + edge.color * 1.72, amplitude, head: true,
+      coreColor: primary ? primaryCore : undefined, bloomContext: bloom
     });
   }
+  surface.bloom?.composite(ctx, w, h);
 
   const hit = [];
   let index = lowerBound(graph.nodes, Math.max(start, left), 'x');
@@ -487,7 +482,16 @@ export function drawReplay(surface, graph, selection, pose, view, options) {
     if (y < -16 || y > h + 16) continue;
     const active = node === pose.entry || node === selected;
     const color = node.primaryWeight ? warmFringe : ink(palette, node.color);
-    const radius = (node.type === 'merge' ? 3.85 : node.split ? 3.25 : 2.45) * pathScale;
+    const age = (cutoff - node.x) * scale / replaySpeed;
+    const stamp = motion && node.type === 'commit' ? clamp(1 - age / .36, 0, 1) : 0;
+    const radius = (node.type === 'merge' ? 3.85 : node.split ? 3.25 : 2.45) * pathScale * (1 + .45 * stamp ** 2);
+    if (stamp > 0) {
+      const spread = 1 - stamp;
+      softDot(ctx, x, y, (13 + 11 * spread) * pathScale, color, .66 * stamp ** 2);
+      ctx.beginPath();
+      ctx.arc(x, y, (4 + 14 * smooth(spread)) * pathScale, 0, Math.PI * 2);
+      paint(ctx, color, 1.1, .72 * stamp);
+    }
     dot(ctx, x, y, radius + (active ? 1.35 : .5), color, .83);
     const core = node.primaryWeight ? primaryCore : mixColor(palette.core, color, lightness);
     dot(ctx, x, y, radius * .68 + (active ? 1 : 0), core, .94);
@@ -498,37 +502,20 @@ export function drawReplay(surface, graph, selection, pose, view, options) {
     hit.push({ x, y, entry: node });
   }
 
-  for (let index = Math.max(selection.start, pose.entry.index - 12); index <= pose.entry.index; index += 1) {
-    const entry = graph.entries[index];
-    const age = (pose.clock - entry.clock) * selection.seconds / (selection.units || 1);
-    const merge = entry.type === 'merge' || entry.type === 'pr-merge';
-    const paired = entry.type === 'pr-merge' && entry.node?.type === 'merge' &&
-      Math.abs(entry.node.time - entry.time) < 300_000 && entry.node.index >= selection.start;
-    const short = merge ? .68 : .28;
-    if (age < -.001 || age > short || paired) continue;
-    const { x, y } = map(entry.x, entryY(entry));
-    if (x < -160 || x > w + 160 || y < -160 || y > h + 160) continue;
-    const energy = clamp(1 - age / short, 0, 1);
-    if (merge) {
-      aura(ctx, x, y, (105 + 36 * (1 - energy)) * pathScale, palette.main,
-        energy * lerp(.64, .39, lightness), motion ? time : 0, 5);
-      aura(ctx, x, y, 49 * pathScale, palette.core, energy * .69, motion ? time : 0, 3.2);
-      dot(ctx, x, y, 6.4 * pathScale * Math.sqrt(energy), palette.core, energy);
-    } else if (!entry.parents) {
-      const color = ink(palette, entry.node?.color ?? 1);
-      aura(ctx, x, y, 41 * pathScale, color, .41 * energy, motion ? time : 0, entry.index);
-      dot(ctx, x, y, 3.4 * pathScale, mixColor(palette.core, color, lightness), .81);
-    }
-  }
+  drawJunctions(ctx, graph, selection, cutoff, map, surface.size,
+    { scale, motion: motion && scale > .40, palette, warmFringe, primaryCore, pathScale, lightness, time });
 
   const center = map(cutoff, cursorY);
   if (!heads.length && pose.entry.parents) {
     const weight = pose.entry.primaryWeight;
     const color = weight ? warmFringe : ink(palette, pose.entry.color);
-    aura(ctx, center.x, center.y, 87 * pathScale, color, lerp(.46, .27, lightness), motion ? time : 0, .5);
-    dot(ctx, center.x, center.y, (weight ? weight * 1.08 : 4.25) * pathScale,
-      weight ? primaryCore : mixColor(palette.core, color, lightness), 1);
+    drawFlame(ctx, center.x, center.y, {
+      size: (weight ? 8.6 * weight * .255 : 7.5) * pathScale, color,
+      core: weight ? primaryCore : mixColor(palette.core, color, lightness), lightness, opacity: .93,
+      time: motion ? visualTime ?? time : 0, phase: (pose.entry.lane ?? 0) * 1.31 + pose.entry.color * 1.72
+    });
+    headHits.push({ ...center, branchName: pose.entry.branchName, radius: Math.max(15, 13 * pathScale) });
   }
   ctx.globalAlpha = 1;
-  return { center, anchorX, scale, hit, map: entry => map(entry.x, entryY(entry)) };
+  return { center, anchorX, scale, hit, headHits, map: entry => map(entry.x, entryY(entry)) };
 }
