@@ -1,20 +1,28 @@
-import { label, makeSelection, pointInTime } from './graph.js';
+import { advanceReplay, label, makeSelection, pointInTime } from './graph.js';
 import { fillAuthorGroup } from './authors.js';
 import { canvasSurface, drawReplay, drawTimeline, framingScale } from './light.js';
-import { avatar, fullDate, get, icon, setIcon } from './ui.js';
+import { lerp, smooth } from './glow.js';
+import { createRankingDrawer } from './ranking.js';
+import { avatar, formatNumber, fullDate, get, icon, setIcon } from './ui.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const rates = [1, 2, 4, .5];
+const overlaps = (a, b) => a.left < b.right + 4 && a.right + 4 > b.left &&
+  a.top < b.bottom + 3 && a.bottom + 3 > b.top;
 
 export function createPlayer({ themeLightness, reducedMotion }) {
   const canvas = get('replay-canvas');
   const playButton = get('play');
   const timeline = get('timeline');
+  const timelineContainer = timeline.parentElement;
   const moment = get('moment');
+  const count = get('replay-count');
+  const branchTooltip = get('branch-tooltip');
   const badges = get('event-badges');
   const details = get('details');
   const detailList = get('details-list');
-  const view = { scale: null, follow: true, left: 0 };
+  const ranking = createRankingDrawer();
+  const view = { scale: null, cursorX: null, follow: true, left: 0 };
   const markers = new Map();
   const authorAttempts = new WeakMap();
   let graph;
@@ -26,17 +34,30 @@ export function createPlayer({ themeLightness, reducedMotion }) {
   let frame = null;
   let playing = false;
   let lastTime = 0;
+  let visualTime = 0;
   let selected;
   let authorSession;
   let lastUiEntry;
+  let momentWidth = 0;
+  let lastTimelinePaint = -Infinity;
+  let framingX;
+  let framingTarget;
   let gesture;
+  let pointer;
   let dragSeek = false;
   let resumeAfterSeek = false;
+  let scrubHover = false;
+  let scrubPointer;
+  let scrubFrame = null;
+  let scrubFrom = 0;
+  let scrubTo = 0;
+  let scrubStarted = -Infinity;
   const surface = canvasSurface(canvas, () => {
     if (!selection) return;
-    if (view.follow) view.scale = null;
+    momentWidth = 0;
+    if (view.follow) resetFraming();
     render();
-  });
+  }, { bloom: true });
   let timelineSurface;
   timelineSurface = canvasSurface(get('timeline-canvas'), renderTimeline);
 
@@ -44,44 +65,133 @@ export function createPlayer({ themeLightness, reducedMotion }) {
     get('follow').setAttribute('aria-pressed', String(view.follow));
   }
 
-  function renderTimeline() {
+  function scrubReveal(now) {
+    return reducedMotion() ? scrubTo : lerp(scrubFrom, scrubTo, smooth(clamp((now - scrubStarted) / 235, 0, 1)));
+  }
+
+  function renderTimeline(now = performance.now()) {
     if (!selection || !timelineSurface) return;
     drawTimeline(timelineSurface, progress, {
-      lightness: themeLightness(), motion: !reducedMotion(), time: progress * selection.seconds
+      lightness: themeLightness(), motion: !reducedMotion(), time: visualTime,
+      reveal: scrubReveal(now), pointerX: scrubPointer
     });
   }
 
-  function render(elapsed = 0) {
+  function requestScrubPaint() {
+    if (scrubFrame !== null) return;
+    scrubFrame = requestAnimationFrame(now => {
+      scrubFrame = null;
+      if (!selection) return;
+      if (now !== lastTimelinePaint) {
+        renderTimeline(now);
+        lastTimelinePaint = now;
+      }
+      if (!reducedMotion() && now < scrubStarted + 235) requestScrubPaint();
+    });
+  }
+
+  function updateScrubber() {
+    if (!selection) return;
+    const open = Number(scrubHover || dragSeek || timeline.matches(':focus-visible'));
+    if (open !== scrubTo) {
+      const now = performance.now();
+      scrubFrom = scrubReveal(now);
+      scrubTo = open;
+      scrubStarted = now;
+    }
+    requestScrubPaint();
+  }
+
+  function resetFraming() {
+    view.scale = null;
+    view.cursorX = null;
+    framingX = undefined;
+  }
+
+  function updateFraming(elapsed = 0) {
+    const { width, height } = surface.size;
+    if (framingX === undefined || Math.abs(pose.x - framingX) * view.scale >= 20) {
+      framingTarget = framingScale(graph, selection, pose, width, height);
+      framingX = pose.x;
+    }
+    if (view.scale === null || reducedMotion()) {
+      view.scale = framingTarget;
+      return;
+    }
+    const change = (framingTarget - view.scale) * (1 - Math.exp(-elapsed / 285));
+    const limit = view.scale * elapsed * .00024;
+    view.scale += clamp(change, -limit, limit);
+  }
+
+  function render(frameTime) {
     if (!selection) return;
     pose = pointInTime(graph, selection, progress);
     const { width, height } = surface.size;
-    if (view.follow) {
-      const target = framingScale(graph, selection, pose, width, height);
-      if (view.scale === null || reducedMotion()) view.scale = target;
-      else view.scale += (target - view.scale) * (1 - Math.exp(-Math.min(elapsed, 75) / 180));
-    }
+    if (view.follow && view.scale === null) updateFraming();
     drawn = drawReplay(surface, graph, selection, pose, view, {
-      progress, lightness: themeLightness(), motion: !reducedMotion(), selected
+      progress, lightness: themeLightness(), motion: !reducedMotion(), selected, visualTime
     });
     const entry = pose.entry;
+    const arriving = frameTime !== undefined && !reducedMotion() && lastUiEntry && entry.index > lastUiEntry.index;
     if (entry !== lastUiEntry) {
       lastUiEntry = entry;
-      moment.textContent = fullDate(entry.time);
-      timeline.setAttribute('aria-valuetext', fullDate(entry.time) + ' · ' + label(entry));
+      const date = fullDate(entry.time);
+      const before = graph.commitCounts[selection.start];
+      const current = formatNumber(graph.commitCounts[entry.index + 1] - before);
+      const total = formatNumber(graph.commitCounts[selection.end + 1] - before);
+      const position = current + ' / ' + total;
+      moment.textContent = date;
+      if (count.textContent !== position) count.textContent = position;
+      timeline.setAttribute('aria-valuetext', date + ' · ' + label(entry) + ' · ' + current + ' of ' + total + ' commits');
+      ranking.update(entry.index);
+      momentWidth = 0;
     }
-    timeline.value = String(Math.round(progress * 10_000));
-    renderTimeline();
+    const timelineValue = String(Math.round(progress * 10_000));
+    if (timeline.value !== timelineValue) timeline.value = timelineValue;
+    if (frameTime === undefined || frameTime - lastTimelinePaint >= 32) {
+      renderTimeline(frameTime);
+      lastTimelinePaint = frameTime ?? -Infinity;
+    }
     if (!drawn) return;
     const { center } = drawn;
+    if (view.follow) view.cursorX ??= center.x;
     const inView = center.x >= 0 && center.x <= width && center.y >= 52 && center.y <= height - 30;
-    moment.hidden = !inView;
+    if (moment.hidden === inView) moment.hidden = !inView;
     if (inView) {
-      const half = moment.offsetWidth / 2;
+      momentWidth ||= moment.offsetWidth;
+      const half = momentWidth / 2;
       const left = clamp(center.x - half, 10, Math.max(10, width - half * 2 - 10));
       const above = (entry.lane ?? entry.node?.lane ?? 0) <= 0;
       moment.style.transform = 'translate(' + left + 'px, ' + Math.max(57, center.y - (above ? 71 : 36)) + 'px)';
     }
-    updateBadges(entry, width, height);
+    updateBadges(entry, width, height, arriving);
+    updateBranchTooltip();
+  }
+
+  function updateBranchTooltip() {
+    let hovered;
+    let nearest = Infinity;
+    if (pointer && !gesture && drawn) {
+      for (const head of drawn.headHits) {
+        const distance = Math.hypot(head.x - pointer.x, head.y - pointer.y);
+        if (distance <= head.radius && distance < nearest) {
+          hovered = head;
+          nearest = distance;
+        }
+      }
+    }
+    if (branchTooltip.hidden === Boolean(hovered)) branchTooltip.hidden = !hovered;
+    if (!hovered) return;
+    const title = hovered.branchName || 'Branch name unavailable';
+    if (branchTooltip.textContent !== title) branchTooltip.textContent = title;
+    const { width, height } = surface.size;
+    const labelWidth = branchTooltip.offsetWidth;
+    const labelHeight = branchTooltip.offsetHeight;
+    const gap = 16;
+    const onRight = hovered.x + gap + labelWidth <= width - 8;
+    const x = clamp(onRight ? hovered.x + gap : hovered.x - gap - labelWidth, 8, Math.max(8, width - labelWidth - 8));
+    const y = clamp(hovered.y - labelHeight / 2, 8, Math.max(8, height - labelHeight - 8));
+    branchTooltip.style.transform = 'translate(' + x + 'px, ' + y + 'px)';
   }
 
   function nearby(entry) {
@@ -98,10 +208,12 @@ export function createPlayer({ themeLightness, reducedMotion }) {
 
   function badgeIdentity(node, entry) {
     const who = entry.login ? '@' + entry.login : entry.name;
-    const name = [who, label(entry)].filter(Boolean).join(' · ');
+    const name = [who, label(entry), entry.parents && entry.message].filter(Boolean).join(' · ');
     node.title = name;
     node.setAttribute('aria-label', (entry.url ? 'Open on GitHub: ' : 'Inspect ') + name);
-    node.replaceChildren(avatar(entry));
+    const image = avatar(entry);
+    if (node.firstElementChild) node.firstElementChild.replaceWith(image);
+    else node.append(image);
   }
 
   function badge(entry) {
@@ -121,7 +233,7 @@ export function createPlayer({ themeLightness, reducedMotion }) {
     return node;
   }
 
-  function updateBadges(entry, width, height) {
+  function updateBadges(entry, width, height, arriving) {
     const current = { ...drawn.map(entry), entry };
     const candidates = [current, ...drawn.hit.slice().reverse()];
     const placed = [];
@@ -135,25 +247,61 @@ export function createPlayer({ themeLightness, reducedMotion }) {
       const x = clamp(point.x - 1, 3, width - size - 3);
       const y = below ? point.y + 10 : point.y - size - 10;
       if (y < 55 || y + size > height - 43) continue;
-      if (!recent && placed.some(previous => x < previous.x + previous.size + 4 && x + size + 4 > previous.x &&
-          y < previous.y + previous.size + 3 && y + size + 3 > previous.y)) continue;
-      if (placed.length >= 75) break;
-      placed.push({ x, y, size });
+      const box = { left: x, right: x + size, top: y, bottom: y + size };
+      if (!recent && placed.some(previous => overlaps(box, previous))) continue;
+      if (visible.size >= 75) break;
+      placed.push(box);
       visible.add(item.id);
+
+      const message = item.parents && item.message?.trim();
+      const preferred = message ? Math.min(recent ? 156 : 118, width * .32, message.length * 7.5) : 0;
+      const rightSpace = width - (x + size) - 10;
+      const leftSide = rightSpace < preferred && x - 10 > rightSpace;
+      const room = leftSide ? x - 10 : rightSpace;
+      let messageWidth = Math.floor(Math.min(preferred, room));
+      if (messageWidth >= 18) {
+        const labelX = leftSide ? x - messageWidth - 7 : x + size + 7;
+        const labelY = y + size * .5 - 8;
+        const textBox = { left: labelX, right: labelX + messageWidth, top: labelY, bottom: labelY + 16 };
+        if (placed.some(previous => previous !== box && overlaps(textBox, previous))) messageWidth = 0;
+        else placed.push(textBox);
+      }
 
       const version = (item.login ?? '') + '|' + (item.avatar ?? '');
       let marker = markers.get(item.id);
       if (!marker) {
         const node = badge(item);
         badges.append(node);
-        marker = { node, version };
+        let caption;
+        if (message) {
+          caption = document.createElement('i');
+          caption.className = 'commit-message';
+          caption.textContent = message;
+          caption.setAttribute('aria-hidden', 'true');
+          node.append(caption);
+        }
+        marker = { node, version, caption };
         markers.set(item.id, marker);
       } else if (marker.version !== version) {
         badgeIdentity(marker.node, item);
         marker.version = version;
       }
-      marker.node.classList.toggle('is-below', below);
-      marker.node.setAttribute('aria-current', String(recent));
+      if (marker.below !== below) {
+        marker.node.classList.toggle('is-below', below);
+        marker.below = below;
+      }
+      if (marker.recent !== recent) {
+        marker.node.setAttribute('aria-current', String(recent));
+        marker.node.toggleAttribute('data-arrival', Boolean(recent && arriving && item.parents));
+        marker.recent = recent;
+      }
+      if (marker.caption && (marker.messageWidth !== messageWidth || marker.leftSide !== leftSide)) {
+        marker.caption.hidden = messageWidth < 18;
+        marker.node.style.setProperty('--message-width', messageWidth + 'px');
+        marker.node.classList.toggle('is-label-left', leftSide);
+        marker.messageWidth = messageWidth;
+        marker.leftSide = leftSide;
+      }
       marker.node.style.transform = 'translate(' + x + 'px, ' + y + 'px)';
       if (!item.avatar) void loadAuthor(item, true);
     }
@@ -248,6 +396,7 @@ export function createPlayer({ themeLightness, reducedMotion }) {
       Object.assign(entry, author);
       const group = graph.authorGroups.get(entry.authorKey);
       if (group) fillAuthorGroup(group);
+      ranking.refreshAuthors();
       if (selected && !details.hidden) showDetails(selected);
       if (frame === null) render();
     } catch {
@@ -267,11 +416,22 @@ export function createPlayer({ themeLightness, reducedMotion }) {
     frame = null;
     if (!playing || !selection || document.hidden) return;
     const elapsed = lastTime ? time - lastTime : 0;
-    progress = Math.min(1, progress + elapsed * rates[speed] / (1000 * selection.seconds));
+    visualTime += Math.min(elapsed, 50) / 1000;
+    if (view.follow && pose) updateFraming(Math.min(elapsed, 50));
+    const scale = view.scale ?? 1;
+    const previous = progress;
+    progress = advanceReplay(selection, progress, elapsed, scale, rates[speed]);
+    if (view.follow && view.cursorX !== null) {
+      const travel = (progress - previous) * selection.distance * scale;
+      view.cursorX = Math.min(surface.size.width * .63, view.cursorX + travel);
+    }
     lastTime = time;
-    render(elapsed);
+    render(time);
     if (progress < 1) frame = requestAnimationFrame(tick);
-    else setPlaying(false);
+    else {
+      renderTimeline();
+      setPlaying(false);
+    }
   }
 
   function setPlaying(value) {
@@ -295,7 +455,8 @@ export function createPlayer({ themeLightness, reducedMotion }) {
     if (!selection) return;
     if (!playing && progress >= 1) {
       progress = 0;
-      if (view.follow) view.scale = null;
+      visualTime = 0;
+      if (view.follow) resetFraming();
       render();
     }
     if (!playing) closeDetails();
@@ -304,8 +465,9 @@ export function createPlayer({ themeLightness, reducedMotion }) {
 
   function seek(next) {
     progress = clamp(next, 0, 1);
+    visualTime = progress * selection.seconds;
     closeDetails();
-    if (view.follow) view.scale = null;
+    if (view.follow) resetFraming();
     render();
     if (!playing) setPlaying(false);
   }
@@ -334,7 +496,7 @@ export function createPlayer({ themeLightness, reducedMotion }) {
   get('zoom-out').addEventListener('click', () => zoom(1 / 1.32));
   get('follow').addEventListener('click', () => {
     view.follow = true;
-    view.scale = null;
+    resetFraming();
     updateFollow();
     render();
   });
@@ -349,14 +511,37 @@ export function createPlayer({ themeLightness, reducedMotion }) {
     get('fullscreen').setAttribute('aria-label', document.fullscreenElement ? 'Exit full screen' : 'Full screen');
   });
 
+  for (const button of document.querySelectorAll('.app-header .round-button, #replay .round-button, .theme-button')) {
+    button.addEventListener('pointermove', event => {
+      if (!selection || event.pointerType === 'touch') return;
+      button.style.setProperty('--glint-x', event.offsetX + 'px');
+      button.style.setProperty('--glint-y', event.offsetY + 'px');
+    });
+  }
+
+  timelineContainer.addEventListener('pointermove', event => {
+    if (event.pointerType === 'touch') return;
+    scrubHover = true;
+    scrubPointer = event.clientX;
+    updateScrubber();
+  });
+  timelineContainer.addEventListener('pointerleave', () => {
+    scrubHover = false;
+    scrubPointer = undefined;
+    updateScrubber();
+  });
+  timeline.addEventListener('focus', updateScrubber);
+  timeline.addEventListener('blur', updateScrubber);
   timeline.addEventListener('pointerdown', () => {
     dragSeek = true;
     resumeAfterSeek = playing;
     setPlaying(false);
+    updateScrubber();
   });
   function endSeek() {
     if (!dragSeek) return;
     dragSeek = false;
+    updateScrubber();
     if (resumeAfterSeek && progress < 1) setPlaying(true);
   }
   window.addEventListener('pointerup', endSeek);
@@ -365,20 +550,26 @@ export function createPlayer({ themeLightness, reducedMotion }) {
   timeline.addEventListener('keydown', event => {
     if (!selection || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
+    updateScrubber();
     setPlaying(false);
     const forward = ['ArrowRight', 'ArrowUp'].includes(event.key);
     const index = event.key === 'Home' ? selection.start : event.key === 'End' ? selection.end :
       clamp(pose.entry.index + (forward ? 1 : -1), selection.start, selection.end);
-    seek((graph.entries[index].clock - selection.first.clock) / (selection.units || 1));
+    seek((graph.entries[index].x - selection.first.x) / (selection.distance || 1));
   });
 
   canvas.addEventListener('pointerdown', event => {
     if (!drawn || event.button !== 0) return;
     canvas.setPointerCapture(event.pointerId);
     gesture = { x: event.clientX, y: event.clientY, left: drawn.anchorX, scale: drawn.scale, moved: false, pan: false };
+    branchTooltip.hidden = true;
   });
   canvas.addEventListener('pointermove', event => {
-    if (!gesture) return;
+    if (!gesture) {
+      if (event.pointerType !== 'touch') pointer = { x: event.offsetX, y: event.offsetY };
+      updateBranchTooltip();
+      return;
+    }
     const dx = event.clientX - gesture.x;
     const dy = event.clientY - gesture.y;
     if (!gesture.moved && Math.hypot(dx, dy) < 5) return;
@@ -390,6 +581,10 @@ export function createPlayer({ themeLightness, reducedMotion }) {
     view.left = gesture.left - dx / view.scale;
     updateFollow();
     render();
+  });
+  canvas.addEventListener('pointerleave', () => {
+    pointer = null;
+    branchTooltip.hidden = true;
   });
   canvas.addEventListener('pointerup', event => {
     if (gesture && !gesture.moved && drawn) {
@@ -406,7 +601,7 @@ export function createPlayer({ themeLightness, reducedMotion }) {
     }
     gesture = null;
   });
-  canvas.addEventListener('pointercancel', () => { gesture = null; });
+  canvas.addEventListener('pointercancel', () => { gesture = null; pointer = null; });
   canvas.addEventListener('wheel', event => {
     if (!drawn) return;
     event.preventDefault();
@@ -435,6 +630,7 @@ export function createPlayer({ themeLightness, reducedMotion }) {
       if (!authorAttempts.has(graph)) authorAttempts.set(graph, { auto: new Set(), explicit: new Set() });
       authorSession = { controller: new AbortController(), pending: new Set(), tried: authorAttempts.get(graph) };
       selection = makeSelection(graph, start, end);
+      ranking.start(graph, selection);
       closeDetails();
       speed = 0;
       get('speed').textContent = '1×';
@@ -442,8 +638,9 @@ export function createPlayer({ themeLightness, reducedMotion }) {
       timeline.disabled = start === end;
       lastUiEntry = undefined;
       progress = 0;
+      visualTime = 0;
       view.follow = true;
-      view.scale = null;
+      resetFraming();
       updateFollow();
       surface.resize();
       timelineSurface.resize();
@@ -456,8 +653,19 @@ export function createPlayer({ themeLightness, reducedMotion }) {
       closeDetails();
       authorSession?.controller.abort();
       authorSession = null;
+      ranking.stop();
+      dragSeek = false;
+      if (scrubFrame !== null) cancelAnimationFrame(scrubFrame);
+      scrubFrame = null;
+      scrubHover = false;
+      scrubPointer = undefined;
+      scrubFrom = scrubTo = 0;
+      scrubStarted = -Infinity;
       badges.replaceChildren();
       markers.clear();
+      pointer = null;
+      gesture = null;
+      branchTooltip.hidden = true;
       selection = null;
       drawn = null;
     },
