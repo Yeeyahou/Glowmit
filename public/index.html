@@ -104,6 +104,17 @@
         <canvas id="replay-canvas" aria-label="Light traces of commits and branches" role="img"></canvas>
         <div id="moment" class="moment" aria-hidden="true" hidden></div>
         <div id="event-badges" class="event-badges" aria-label="Events on the graph"></div>
+        <div id="branch-tooltip" class="branch-tooltip" role="tooltip" hidden></div>
+        <aside id="ranking-drawer" class="ranking-drawer" data-open="false" aria-label="Commit ranking">
+          <section id="ranking-panel" class="ranking-panel" aria-labelledby="ranking-title" inert>
+            <h2 id="ranking-title">Commit ranking</h2>
+            <p id="ranking-empty" class="ranking-empty">No commits in this range yet</p>
+            <div class="ranking-scroll"><ol id="ranking-list" class="ranking-list"></ol></div>
+            <small id="ranking-limit" hidden>Top 10 contributors</small>
+          </section>
+          <button id="ranking-toggle" type="button" class="round-button" aria-label="Show commit ranking" title="Show commit ranking" aria-controls="ranking-panel" aria-expanded="false"><svg><use href="#i-ranking"/></svg></button>
+        </aside>
+        <div class="replay-count"><span>Commits</span><strong id="replay-count" title="Current commits / commits in the selected range">0 / 0</strong></div>
         <div class="zoom-controls" aria-label="Graph view">
           <button id="zoom-in" type="button" class="round-button" aria-label="Zoom in" title="Zoom in"><svg><use href="#i-plus"/></svg></button>
           <button id="zoom-out" type="button" class="round-button" aria-label="Zoom out" title="Zoom out"><svg><use href="#i-minus"/></svg></button>
