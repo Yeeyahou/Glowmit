@@ -277,11 +277,60 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .zoom-controls {
   position: absolute; z-index: 3; display: flex; gap: 5px;
   right: calc(var(--theme-gap) + var(--theme-button-size) + 8px);
-  bottom: calc(var(--theme-gap) + (var(--theme-button-size) - var(--zoom-button-size)) / 2);
+  bottom: var(--theme-gap);
 }
-.zoom-controls button { width: var(--zoom-button-size); height: var(--zoom-button-size); }
-.zoom-controls svg { width: 16px; height: 16px; }
-.zoom-controls [aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+.zoom-controls [aria-pressed="true"] { color: var(--accent); }
+
+.replay-count {
+  position: absolute; z-index: 3; bottom: var(--theme-gap); left: max(var(--pad), env(safe-area-inset-left));
+  display: grid; gap: 3px; pointer-events: none;
+  font: 500 .66rem/1.1 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--muted);
+  text-shadow: 0 0 8px var(--bg), 0 0 12px var(--bg);
+}
+.replay-count strong { color: var(--fg); font-size: .85rem; font-weight: 640; font-variant-numeric: tabular-nums; }
+
+.ranking-drawer {
+  --rank-width: min(238px, calc(100vw - 86px));
+  --ranking-offset: calc(-1 * (var(--rank-width) + 8px));
+  position: absolute; z-index: 3; top: 48%; left: max(12px, env(safe-area-inset-left));
+  display: flex; align-items: center; gap: 8px;
+  transform: translate(var(--ranking-drag, var(--ranking-offset)), -50%);
+  transition: transform .38s cubic-bezier(.2,.75,.22,1);
+}
+.ranking-drawer[data-open="true"] { --ranking-offset: 0px; }
+.ranking-drawer[data-dragging] { transition: none; }
+.ranking-drawer .round-button { touch-action: none; }
+.ranking-panel {
+  --ranking-bg: color-mix(in srgb, var(--bg), var(--fg) 5%);
+  width: var(--rank-width); padding: 14px 13px 10px; background: var(--ranking-bg);
+  border: 1px solid var(--line); border-radius: 13px 13px 13px 5px; box-shadow: 0 10px 28px var(--shadow);
+  opacity: 0; visibility: hidden;
+  transition: opacity .22s ease, visibility .22s;
+}
+.ranking-drawer:is([data-open="true"], [data-dragging]) .ranking-panel { opacity: 1; visibility: visible; }
+.ranking-panel h2 { margin: 0 0 10px; font-size: .79rem; font-weight: 650; }
+.ranking-empty, .ranking-panel small { color: var(--muted); font-size: .68rem; }
+.ranking-empty { margin: 0 0 8px; }
+.ranking-scroll { max-height: min(47svh, 410px); overflow: auto; overscroll-behavior: contain; }
+.ranking-list { position: relative; margin: 0; padding: 0; list-style: none; }
+.ranking-row {
+  position: absolute; left: 0; right: 0; top: 0; height: 38px; padding-right: 3px;
+  background: var(--ranking-bg);
+  --rank-color: color-mix(in srgb, var(--rank-dark), var(--rank-light) var(--theme-mix));
+  transform: translateY(var(--rank-y)); transition: transform .36s cubic-bezier(.2,.8,.23,1);
+}
+.ranking-identity { display: flex; align-items: center; gap: 6px; font-size: .71rem; }
+.ranking-identity .avatar { width: 17px; height: 17px; font-size: .57rem; }
+.ranking-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ranking-number { color: var(--fg); font-variant-numeric: tabular-nums; }
+.ranking-track { height: 3px; margin-top: 7px; border-radius: 6px; background: var(--accent-soft); }
+.ranking-track span {
+  display: block; width: 0; min-width: 3px; height: 100%; border-radius: inherit;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--rank-color) 43%, transparent), var(--rank-color));
+  box-shadow: 0 0 7px var(--rank-color); transition: width .32s cubic-bezier(.22,.8,.26,1);
+  transform-origin: left; animation: rank-arrive .32s cubic-bezier(.22,.8,.26,1) both;
+}
+@keyframes rank-arrive { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
 .details {
   position: absolute; z-index: 4; right: var(--pad); top: 80px;
