@@ -340,8 +340,6 @@ button, a { -webkit-tap-highlight-color: transparent; }
 }
 .details-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .details h2 { font-size: .96rem; margin: 0; }
-.details-top button { width: 32px; height: 32px; }
-.details-top svg { width: 15px; height: 15px; }
 .detail-item { display: grid; gap: 6px; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
 .detail-who { display: flex; gap: 7px; align-items: center; font-weight: 620; font-size: .84rem; }
 .detail-item time, .detail-item small { color: var(--muted); font-size: .78rem; }
