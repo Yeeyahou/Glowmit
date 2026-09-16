@@ -373,11 +373,15 @@ button, a { -webkit-tap-highlight-color: transparent; }
 }
 
 @media (max-width: 340px) {
-  :root { --zoom-button-size: 32px; }
+  :root { --replay-button-size: 34px; }
   .zoom-controls { gap: 4px; }
+}
+
+@media (max-width: 380px) {
+  .replay-count { bottom: calc(var(--theme-gap) + var(--replay-button-size) + 10px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
-  .loading-bar::after { animation: none; }
+  .loading-bar::after, .event-badge[data-arrival] :is(.avatar, .commit-message), .ranking-track span { animation: none; }
 }
