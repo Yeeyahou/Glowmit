@@ -250,6 +250,21 @@ button, a { -webkit-tap-highlight-color: transparent; }
   text-decoration: none;
 }
 .event-badge.is-below { border-radius: 3px 50% 50% 50%; }
+.event-badge[data-arrival] .avatar, .event-badge[data-arrival] .commit-message { animation: commit-arrive .36s cubic-bezier(.15,.72,.21,1) both; }
+@keyframes commit-arrive {
+  from { opacity: .22; transform: translateY(5px) scale(.76); }
+  63% { opacity: 1; transform: translateY(-1px) scale(1.05); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.commit-message {
+  position: absolute; left: calc(100% + 6px); top: 50%; margin-top: -.63em;
+  display: block; max-width: var(--message-width); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--muted); font-size: .66rem; font-style: italic; line-height: 1.26;
+  font-synthesis: style; text-shadow: 0 0 6px var(--bg), 0 0 10px var(--bg);
+  transform-origin: left center;
+}
+.event-badge.is-label-left .commit-message { left: auto; right: calc(100% + 6px); transform-origin: right center; }
+.event-badge[aria-current="true"] .commit-message, .event-badge:hover .commit-message { color: var(--fg); }
 .event-badge[aria-current="true"] {
   width: 35px; height: 35px; padding: 4px;
   border-color: color-mix(in srgb, var(--accent) 64%, transparent);
