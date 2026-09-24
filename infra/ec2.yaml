@@ -125,3 +125,121 @@ Resources:
           HttpEndpoint: enabled
           HttpTokens: required
           HttpPutResponseHopLimit: 1
+  WebInstance:
+    Type: AWS::EC2::Instance
+    DependsOn: [GatewayAttachment, InternetRoute, SubnetRouteAssociation]
+    CreationPolicy:
+      ResourceSignal:
+        Timeout: PT15M
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: One Graviton instance runs Git and the Node server for the EC2 demo.
+        must: [Preserve response streaming through nginx., Run the app as an unprivileged user.]
+    Properties:
+      ImageId: !Ref ImageId
+      InstanceType: t4g.small
+      CreditSpecification:
+        CPUCredits: standard
+      IamInstanceProfile: !Ref InstanceProfile
+      LaunchTemplate:
+        LaunchTemplateId: !Ref LaunchTemplate
+        Version: !GetAtt LaunchTemplate.LatestVersionNumber
+      NetworkInterfaces:
+        - DeviceIndex: '0'
+          AssociatePublicIpAddress: true
+          DeleteOnTermination: true
+          SubnetId: !Ref PublicSubnet
+          GroupSet: [!Ref WebSecurityGroup]
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeType: gp3
+            VolumeSize: 12
+            Encrypted: true
+            DeleteOnTermination: true
+      Tags:
+        - { Key: Name, Value: !Sub '${AWS::StackName}-web' }
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euo pipefail
+          trap '/opt/aws/bin/cfn-signal -e "$?" --stack "${AWS::StackName}" --resource WebInstance --region "${AWS::Region}"' EXIT
+          dnf install -y aws-cfn-bootstrap git nodejs22 nginx
+          command -v aws >/dev/null || dnf install -y awscli-2
+          useradd --system --no-create-home --shell /sbin/nologin glowmit
+          install -d -m 0755 /opt/glowmit/releases
+          cat >/etc/systemd/system/glowmit.service <<'UNIT'
+          [Unit]
+          Description=Glowmit
+          After=network-online.target
+          Wants=network-online.target
+          [Service]
+          User=glowmit
+          WorkingDirectory=/opt/glowmit/current
+          Environment=HOST=127.0.0.1 PORT=4173 NODE_ENV=production
+          ExecStart=/usr/bin/node-22 server.mjs
+          Restart=on-failure
+          RestartSec=2
+          NoNewPrivileges=true
+          ProtectSystem=strict
+          ProtectHome=true
+          PrivateTmp=true
+          [Install]
+          WantedBy=multi-user.target
+          UNIT
+          cat >/etc/nginx/nginx.conf <<'NGINX'
+          user nginx;
+          worker_processes auto;
+          error_log /var/log/nginx/error.log;
+          events {
+              worker_connections 512;
+          }
+          http {
+              log_format glowmit '$remote_addr [$time_local] "$request_method $uri" $status $body_bytes_sent';
+              access_log /var/log/nginx/access.log glowmit;
+              server_tokens off;
+              limit_req_zone $binary_remote_addr zone=history:10m rate=12r/m;
+              limit_req_status 429;
+              server {
+                  listen 80 default_server;
+                  location / {
+                      proxy_pass http://127.0.0.1:4173;
+                  }
+                  location = /api/history {
+                      limit_req zone=history burst=4 nodelay;
+                      proxy_pass http://127.0.0.1:4173;
+                      proxy_http_version 1.1;
+                      proxy_set_header Connection "";
+                      proxy_buffering off;
+                      proxy_read_timeout 180s;
+                  }
+              }
+          }
+          NGINX
+          nginx -t
+          systemctl daemon-reload
+          systemctl enable glowmit
+          systemctl enable --now nginx amazon-ssm-agent
+  PublicIp:
+    Type: AWS::EC2::EIP
+    DependsOn: GatewayAttachment
+    Properties:
+      Domain: vpc
+  PublicIpAssociation:
+    Type: AWS::EC2::EIPAssociation
+    Properties:
+      AllocationId: !GetAtt PublicIp.AllocationId
+      InstanceId: !Ref WebInstance
+Outputs:
+  VpcId:
+    Description: Dedicated course VPC
+    Value: !Ref Vpc
+  InstanceId:
+    Description: EC2 instance serving Glowmit
+    Value: !Ref WebInstance
+  ReleaseBucketName:
+    Description: Private S3 bucket for deployable app archives
+    Value: !Ref ReleaseBucket
+  PublicUrl:
+    Description: Stable public HTTP endpoint for the course demo
+    Value: !Sub 'http://${PublicIp}'
