@@ -64,3 +64,116 @@ function gradient(ctx, width, colors) {
   colors.forEach((color, index) => result.addColorStop([0, .23, .56, .78, 1][index], color));
   return result;
 }
+
+function renderRibbon(canvas, width, height, density, theme) {
+  const amplitude = Math.min(height * .145, width * .24);
+  const baseline = height * .775;
+  const top = Math.max(0, Math.floor(baseline - 3.5 * amplitude - 40));
+  canvas.width = Math.ceil(width * density);
+  canvas.height = Math.ceil((height - top) * density);
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(density, 0, 0, density, 0, -top * density);
+  const frames = Array.from({ length: 63 }, (_, i) => {
+    const x = -.02 + 1.04 * i / 62;
+    return { x: width * x, frame: frameAt(x) };
+  });
+  const path = (strand, fold) => {
+    smoothPath(ctx, frames.map(({ x, frame }) => ({ x, y: baseline + amplitude * fibreY(frame, strand, fold) })));
+  };
+  const ramps = (theme ? light : dark).map(colors => gradient(ctx, width, colors));
+  const size = clamp(width / 1400, .68, 1.3);
+  function stroke(width, opacity, ramp) {
+    ctx.lineWidth = width * size;
+    ctx.globalAlpha = opacity;
+    ctx.strokeStyle = ramps[ramp];
+    ctx.stroke();
+  }
+
+  // This broad radiance is rasterized once per viewport beneath the fine strands.
+  ctx.filter = 'blur(' + Math.round(12 * size * density) + 'px)';
+  for (const [fold, strand, color] of [[0, -.82, 0], [0, .72, 2], [1, .65, 3], [2, 0, 4]]) {
+    path(strand, fold);
+    stroke(29, theme ? .13 : .24, color);
+    stroke(68, theme ? .045 : .075, color);
+  }
+  ctx.filter = 'none';
+  // The thickness of a translucent fold shows through when projected strands overlap.
+  for (const [fold, lo, hi, hue] of [[0, -.99, -.25, 0], [0, -.24, .72, 1],
+    [0, .73, 1, 2], [1, -.8, .41, 3], [1, .42, 1, 4]]) {
+    const face = frames.map(({ x, frame }) => ({ x, y: baseline + amplitude * fibreY(frame, lo, fold) }));
+    for (const { x, frame } of frames.toReversed()) face.push({ x, y: baseline + amplitude * fibreY(frame, hi, fold) });
+    ctx.beginPath();
+    ctx.moveTo(face[0].x, face[0].y);
+    for (const point of face.slice(1)) ctx.lineTo(point.x, point.y);
+    ctx.closePath();
+    ctx.globalAlpha = theme ? .055 : .081;
+    ctx.fillStyle = ramps[hue];
+    ctx.fill();
+  }
+  for (const [fold, count] of [[0, 77], [1, 39], [2, 13]]) {
+    for (let i = 0; i < count; i += 1) {
+      const t = i / (count - 1);
+      const variation = Math.sin(i * 2.13 + fold * 3.31);
+      const strand = 2 * t - 1 + .004 * variation;
+      path(strand, fold);
+      const ramp = fold === 2 ? 4 : fold === 1 ? (t > .65 ? 4 : 3) : (t < .33 ? 0 : t < .7 ? 1 : 2);
+      const opacity = .30 + .12 * variation + .16 * Math.abs(strand) ** 3;
+      stroke(1.05 + variation * .29, opacity * (theme ? .76 : 1), ramp);
+      if (i % 12 === 0) stroke(2.1, theme ? .11 : .16, ramp);
+    }
+  }
+  // Specular bands give the folds a changing depth along their length.
+  for (const [fold, strand, x, halo, color] of reflectiveFibres) {
+    const shine = ctx.createLinearGradient((x - halo) * width, 0, (x + halo) * width, 0);
+    const tint = (theme ? light : dark)[color][2];
+    shine.addColorStop(0, tint + '00');
+    shine.addColorStop(.5, tint);
+    shine.addColorStop(1, tint + '00');
+    for (const offset of [-.032, 0, .029]) {
+      path(strand + offset, fold);
+      for (const [weight, alpha] of [[10, .046], [3, .16], [.95, .68]]) {
+        ctx.lineWidth = weight * size;
+        ctx.globalAlpha = alpha * (theme ? .65 : 1);
+        ctx.strokeStyle = shine;
+        ctx.stroke();
+      }
+    }
+  }
+  for (const [t, color] of [[.28, 2], [.67, 4]]) {
+    const y = baseline + amplitude * fibreY(frameAt(t), 0, 2);
+    const tint = (theme ? light : dark)[color][2];
+    ctx.save();
+    ctx.translate(t * width, y);
+    ctx.rotate(t < .4 ? .09 : -.19);
+    ctx.scale(Math.min(137 * size, width * .15), 17 * size);
+    const caustic = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    caustic.addColorStop(0, tint);
+    caustic.addColorStop(.19, tint + '9c');
+    caustic.addColorStop(.48, tint + '31');
+    caustic.addColorStop(1, tint + '00');
+    ctx.globalAlpha = theme ? .24 : .60;
+    ctx.fillStyle = caustic;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  }
+  return top;
+}
+
+function drawPlate(surface, theme, opacity) {
+  if (!opacity) return;
+  const { context: ctx, size: { width, height } } = surface;
+  const density = Math.min(ctx.canvas.width / width, 1.6, Math.sqrt(4_000_000 / (width * height)));
+  let cache = caches.get(surface);
+  if (!cache || cache.width !== width || cache.height !== height || cache.density !== density) {
+    cache = { width, height, density, plates: [] };
+    caches.set(surface, cache);
+  }
+  let plate = cache.plates[theme];
+  if (!plate) {
+    const canvas = ctx.canvas.ownerDocument.createElement('canvas');
+    plate = { canvas, top: renderRibbon(canvas, width, height, density, theme) };
+    cache.plates[theme] = plate;
+  }
+  ctx.globalAlpha = opacity;
+  ctx.drawImage(plate.canvas, 0, plate.top, width, height - plate.top);
+}
