@@ -177,3 +177,94 @@ function drawPlate(surface, theme, opacity) {
   ctx.globalAlpha = opacity;
   ctx.drawImage(plate.canvas, 0, plate.top, width, height - plate.top);
 }
+
+function drawSignal(ctx, width, height, position, strand, fold, color, core, power) {
+  const amplitude = Math.min(height * .145, width * .24);
+  const at = x => height * .775 + amplitude * fibreY(frameAt(x), strand, fold);
+  const tail = Math.min(153 / width, .19);
+  const end = Math.min(1.005, position);
+  const start = Math.max(-.005, position - tail);
+  if (end <= start) return;
+  const gradient = ctx.createLinearGradient(width * (position - tail), 0, width * position, 0);
+  gradient.addColorStop(0, color + '00');
+  gradient.addColorStop(.66, color + '5f');
+  gradient.addColorStop(1, core);
+  const points = Array.from({ length: 9 }, (_, index) => {
+    const x = lerp(start, end, index / 8);
+    return { x: x * width, y: at(x) };
+  });
+  smoothPath(ctx, points);
+  ctx.strokeStyle = gradient;
+  for (const [strokeWidth, opacity] of [[6, .10], [2.5, .26], [1, .90]]) {
+    ctx.lineWidth = strokeWidth;
+    ctx.globalAlpha = opacity * power;
+    ctx.stroke();
+  }
+  if (position < -.01 || position > 1.01) return;
+  const x = position * width;
+  const y = at(position);
+  const radius = 15 * power;
+  const glint = ctx.createRadialGradient(x, y, 0, x, y, radius);
+  glint.addColorStop(0, core);
+  glint.addColorStop(.12, color + 'd1');
+  glint.addColorStop(.32, color + '47');
+  glint.addColorStop(1, color + '00');
+  ctx.fillStyle = glint;
+  ctx.globalAlpha = power;
+  ctx.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
+}
+
+function reflectPointer(ctx, width, height, pointer, lightness) {
+  const baseline = height * .775;
+  const amplitude = Math.min(height * .145, width * .24);
+  const radius = clamp(width * .045, 30, 60);
+  if (Math.abs(pointer.y - baseline) > amplitude * 2.5 + radius) return;
+  const frame = frameAt(pointer.x / width);
+  const nearby = [];
+  for (const [fold, strand, , , hue] of reflectiveFibres) {
+    const distance = Math.abs(baseline + amplitude * fibreY(frame, strand, fold) - pointer.y);
+    if (distance < radius) nearby.push({ fold, strand, hue, strength: (1 - (distance / radius) ** 2) ** 2 });
+  }
+  if (!nearby.length) return;
+  const reach = clamp(width * .096, 68, 140);
+  const samples = Array.from({ length: 13 }, (_, i) => {
+    const x = pointer.x + reach * (i / 6 - 1);
+    return { x, frame: frameAt(x / width) };
+  });
+  const exposure = 1 / Math.sqrt(Math.max(1, nearby.reduce((sum, fibre) => sum + fibre.strength, 0)));
+  for (const { fold, strand, hue, strength } of nearby) {
+    const tint = mixColor(dark[hue][2], light[hue][2], lightness);
+    const shine = ctx.createLinearGradient(pointer.x - reach, 0, pointer.x + reach, 0);
+    shine.addColorStop(0, tint + '00');
+    shine.addColorStop(.27, tint + '32');
+    shine.addColorStop(.50, tint);
+    shine.addColorStop(.73, tint + '32');
+    shine.addColorStop(1, tint + '00');
+    smoothPath(ctx, samples.map(({ x, frame }) => ({ x, y: baseline + amplitude * fibreY(frame, strand, fold) })));
+    ctx.strokeStyle = shine;
+    for (const [strokeWidth, alpha] of [[7, .16], [2.4, .39], [1.1, .93]]) {
+      ctx.lineWidth = strokeWidth;
+      ctx.globalAlpha = alpha * strength * exposure;
+      ctx.stroke();
+    }
+  }
+}
+
+export function drawSpectrum(surface, time, lightness, pointer) {
+  drawPlate(surface, 0, 1 - lightness);
+  drawPlate(surface, 1, lightness);
+  const { context, size: { width, height } } = surface;
+  if (pointer) reflectPointer(context, width, height, pointer, lightness);
+  const core = mixColor('#fff4e6', '#393646', lightness);
+  const pulseColor = mixColor('#a9bcff', '#417f9b', lightness);
+  const warm = mixColor('#f6c8ba', '#a76a83', lightness);
+  const speed = 64 / Math.max(750, width);
+  for (const phase of [0, .65]) {
+    const head = ((time * speed + .12 + phase) % 1.3) - .10;
+    drawSignal(context, width, height, head, 0, 2, warm, core, .97);
+    // The dispersed signal travels along the sheet and recoheres at its narrow sections.
+    drawSignal(context, width, height, head, -.81, 0, pulseColor, core, .81);
+    drawSignal(context, width, height, head, .62, 1, warm, core, .66);
+  }
+  context.globalAlpha = 1;
+}
