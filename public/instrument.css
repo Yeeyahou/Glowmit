@@ -234,3 +234,48 @@
   font: 500 clamp(.62rem, 2.2vw, .72rem)/1.1 var(--mono); letter-spacing: -.025em;
   font-variant-numeric: tabular-nums;
 }
+
+.branch-tooltip, .details, .ranking-panel {
+  border: 1px solid var(--instrument-edge); background: var(--instrument-panel);
+  box-shadow: inset 0 1px 0 var(--instrument-glint), 0 12px 38px -20px var(--shadow);
+}
+
+.branch-tooltip {
+  position: absolute; top: 0; left: 0; z-index: 3; pointer-events: none;
+  max-width: min(288px, calc(100vw - 16px)); padding: 5px 9px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  border-radius: 7px; color: var(--fg); font: 500 .75rem/1.25 var(--mono);
+}
+.event-badges { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.event-badge {
+  pointer-events: auto; position: absolute; top: 0; left: 0;
+  width: 27px; height: 27px; display: grid; place-items: center; padding: 3px;
+  border: 1px solid var(--line); border-radius: 50% 50% 50% 3px;
+  color: var(--fg); background: var(--surface); box-shadow: 0 3px 12px var(--shadow);
+  text-decoration: none;
+}
+.event-badge.is-below { border-radius: 3px 50% 50% 50%; }
+.event-badge[data-arrival] .avatar, .event-badge[data-arrival] .commit-message { animation: commit-arrive .36s cubic-bezier(.15,.72,.21,1) both; }
+@keyframes commit-arrive {
+  from { opacity: .22; transform: translateY(5px) scale(.76); }
+  63% { opacity: 1; transform: translateY(-1px) scale(1.05); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.commit-message {
+  position: absolute; left: calc(100% + 6px); top: 50%; margin-top: -8px;
+  display: block; max-width: var(--message-width); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--muted); font: italic 400 .9rem/16px var(--display-serif);
+  font-synthesis: style; text-shadow: 0 0 6px var(--bg), 0 0 10px var(--bg);
+  transform-origin: left center;
+}
+.event-badge.is-label-left .commit-message { left: auto; right: calc(100% + 6px); transform-origin: right center; }
+.event-badge[aria-current="true"] .commit-message, .event-badge:hover .commit-message { color: var(--fg); }
+.event-badge[aria-current="true"] {
+  width: 35px; height: 35px; padding: 4px;
+  border-color: var(--instrument-violet);
+  box-shadow: 0 0 16px var(--accent-soft), 0 3px 12px var(--shadow);
+}
+.event-badge:hover { border-color: var(--accent); }
+.avatar { display: grid; place-items: center; flex: 0 0 auto; width: 20px; height: 20px; border-radius: 50%; overflow: hidden; color: var(--accent); background: var(--accent-soft); font-size: .65rem; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.event-badge .avatar { width: 100%; height: 100%; }
