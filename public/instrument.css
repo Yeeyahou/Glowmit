@@ -352,3 +352,30 @@
 .timeline input::-moz-range-thumb { width: 12px; height: 26px; background: transparent; border: 0; }
 .timeline input::-moz-range-track { background: transparent; }
 .timeline input:focus-visible { outline: none; box-shadow: inset 0 -2px var(--accent); }
+
+@media (max-width: 560px) {
+  :root[data-screen="replay"] { --replay-button-size: 38px; --tool-gutter: max(12px, env(safe-area-inset-right)); }
+  :root[data-screen="replay"] .app-header {
+    left: max(12px, env(safe-area-inset-left)); right: var(--tool-gutter);
+    top: max(12px, env(safe-area-inset-top)); gap: 7px;
+  }
+  :root[data-screen="replay"] .header-repo { gap: 5px; font-size: .71rem; }
+  .replay-tools, .zoom-controls { gap: 0; }
+  .replay-count { left: max(12px, env(safe-area-inset-left)); padding-left: 7px; }
+  .setup-card { border-radius: 19px; }
+}
+@media (max-width: 380px) {
+  :root[data-screen="replay"] { --replay-button-size: 35px; }
+  .setup { padding-inline: 15px; }
+  .setup-card { padding: 22px 17px; }
+  .replay-count { bottom: calc(var(--theme-gap) + var(--replay-button-size) + 18px); }
+  .replay-count strong { font-size: .8rem; }
+}
+@media (max-height: 490px) {
+  .setup { padding-block: 66px 76px; }
+  .details { top: 67px; max-height: calc(100% - 126px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-bar::after, .event-badge[data-arrival] :is(.avatar, .commit-message), .ranking-track span { animation: none; }
+}
