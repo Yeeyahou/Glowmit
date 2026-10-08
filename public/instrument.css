@@ -199,3 +199,38 @@
 :root[data-screen="replay"] :is(.round-button, .theme-button) > svg { width: 18px; height: 18px; pointer-events: none; }
 :root[data-screen="replay"] .theme-button > svg { width: 24px; height: 24px; }
 :root[data-screen="replay"] .round-button:is([aria-expanded="true"], [aria-pressed="true"]) { border-color: var(--control-glow); }
+.replay-tools { margin-left: auto; align-items: center; }
+.replay-tools, .zoom-controls {
+  display: flex;
+  gap: 2px; padding: 3px; border: 1px solid var(--instrument-edge); border-radius: 999px;
+  background: var(--instrument-panel); box-shadow: inset 0 1px 0 var(--instrument-glint), 0 5px 20px -12px var(--shadow);
+}
+:root[data-screen="replay"] :is(.replay-tools, .zoom-controls) .round-button {
+  box-shadow: none; border-color: transparent; background: transparent; color: var(--muted);
+}
+:root[data-screen="replay"] #play {
+  color: var(--on-accent); background: var(--accent);
+}
+:root[data-screen="replay"] :is(.replay-tools, .zoom-controls) .round-button:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  color: var(--fg); background: var(--hover); border-color: var(--instrument-edge);
+  transform: none;
+}
+:root[data-screen="replay"] .theme-button { right: var(--tool-gutter); bottom: calc(var(--theme-gap) + 4px); }
+.zoom-controls { position: absolute; z-index: 3; bottom: var(--theme-gap); right: calc(var(--tool-gutter) + var(--replay-button-size) + 8px); }
+.speed-button { font: 530 .77rem/1 var(--mono); font-variant-numeric: tabular-nums; }
+
+.replay-count {
+  position: absolute; z-index: 3; left: max(var(--pad), env(safe-area-inset-left));
+  display: grid; pointer-events: none; color: var(--muted);
+  text-shadow: 0 0 8px var(--bg), 0 0 12px var(--bg);
+  bottom: calc(var(--theme-gap) + 4px); gap: 5px; padding: 3px 0 4px 11px;
+  border-left: 1px solid var(--instrument-violet);
+}
+.replay-count strong { color: var(--fg); font: 550 .9rem/1.12 var(--mono); font-variant-numeric: tabular-nums; }
+.moment {
+  position: absolute; top: 0; left: 0; z-index: 1; pointer-events: none; white-space: nowrap;
+  padding: 4px 8px; border: 1px solid var(--instrument-edge); border-radius: 5px;
+  background: var(--instrument-panel); color: var(--fg);
+  font: 500 clamp(.62rem, 2.2vw, .72rem)/1.1 var(--mono); letter-spacing: -.025em;
+  font-variant-numeric: tabular-nums;
+}
