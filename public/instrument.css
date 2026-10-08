@@ -56,3 +56,34 @@
   letter-spacing: -.036em; white-space: nowrap;
 }
 .setup h1:focus { outline: 0; }
+
+.loading { display: grid; gap: 14px; margin: 22px 0 25px; }
+.loading p, .load-error p { margin: 0; font-size: .92rem; color: var(--muted); }
+.loading-bar { height: 3px; overflow: hidden; border-radius: 6px; background: var(--accent-soft); }
+.loading-bar::after { content: ""; display: block; width: 35%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--instrument-ice), var(--instrument-violet), var(--instrument-pink)); animation: loading 1.7s ease-in-out infinite; }
+@keyframes loading { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+.load-error { display: grid; justify-items: start; gap: 16px; padding: 0 0 15px; }
+.load-error p { color: var(--danger); }
+
+.range-section {
+  border-top: 1px solid var(--line);
+  padding-top: clamp(19px, 3vw, 25px);
+}
+.range-ends { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.range-ends > div { min-width: 0; display: grid; align-content: start; gap: 6px; }
+.range-ends > div + div { text-align: right; }
+.range-ends label, .replay-count > span {
+  color: var(--muted);
+  font: 550 .65rem/1.2 var(--mono);
+  letter-spacing: .12em; text-transform: uppercase;
+}
+.range-ends strong {
+  color: var(--fg);
+  font-size: clamp(.95rem, 3.7vw, 1.35rem); font-weight: 550; letter-spacing: -.035em; font-variant-numeric: tabular-nums;
+}
+.range-ends span { color: var(--muted); font-size: .78rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.histogram-caption {
+  margin: 16px 0 4px; color: var(--muted);
+  font: 500 .68rem/1.3 var(--mono);
+}
+.histogram-caption span { color: var(--quiet); }
