@@ -279,3 +279,46 @@
 .avatar { display: grid; place-items: center; flex: 0 0 auto; width: 20px; height: 20px; border-radius: 50%; overflow: hidden; color: var(--accent); background: var(--accent-soft); font-size: .65rem; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
 .event-badge .avatar { width: 100%; height: 100%; }
+
+.ranking-drawer {
+  --rank-width: min(238px, calc(100vw - 86px));
+  --ranking-offset: calc(-1 * (var(--rank-width) + 8px));
+  position: absolute; z-index: 3; top: 48%; left: max(12px, env(safe-area-inset-left));
+  display: flex; align-items: center; gap: 8px;
+  transform: translate(var(--ranking-drag, var(--ranking-offset)), -50%);
+  transition: transform .38s cubic-bezier(.2,.75,.22,1);
+}
+.ranking-drawer[data-open="true"] { --ranking-offset: 0px; }
+.ranking-drawer[data-dragging] { transition: none; }
+.ranking-drawer .round-button { touch-action: none; }
+.ranking-panel {
+  width: var(--rank-width); padding: 16px; border-radius: 16px;
+  opacity: 0; visibility: hidden;
+  transition: opacity .22s ease, visibility .22s;
+}
+.ranking-drawer:is([data-open="true"], [data-dragging]) .ranking-panel { opacity: 1; visibility: visible; }
+.details h2, .ranking-panel h2 { letter-spacing: -.03em; font-weight: 560; font-size: 1.02rem; }
+.ranking-panel h2 { margin: 0 0 10px; }
+.ranking-empty, .ranking-panel small { color: var(--muted); font-size: .68rem; }
+.ranking-empty { margin: 0 0 8px; }
+.ranking-scroll { max-height: min(47svh, 410px); overflow: auto; overscroll-behavior: contain; }
+.ranking-list { position: relative; margin: 0; padding: 0; list-style: none; }
+.ranking-row {
+  position: absolute; left: 0; right: 0; top: 0; height: 38px; padding-right: 3px;
+  background: var(--instrument-panel);
+  --rank-color: color-mix(in srgb, var(--rank-dark), var(--rank-light) var(--theme-mix));
+  transform: translateY(var(--rank-y)); transition: transform .36s cubic-bezier(.2,.8,.23,1);
+}
+.ranking-identity { display: flex; align-items: center; gap: 6px; font-size: .71rem; }
+.ranking-identity .avatar { width: 17px; height: 17px; font-size: .57rem; }
+.ranking-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ranking-number { color: var(--fg); }
+.ranking-number, .detail-item time, .detail-item small { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.ranking-track { height: 3px; margin-top: 7px; border-radius: 6px; background: var(--accent-soft); }
+.ranking-track span {
+  display: block; width: 0; min-width: 3px; height: 100%; border-radius: inherit;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--rank-color) 43%, transparent), var(--rank-color));
+  box-shadow: 0 0 7px var(--rank-color); transition: width .32s cubic-bezier(.22,.8,.26,1);
+  transform-origin: left; animation: rank-arrive .32s cubic-bezier(.22,.8,.26,1) both;
+}
+@keyframes rank-arrive { from { transform: scaleX(0); } to { transform: scaleX(1); } }
