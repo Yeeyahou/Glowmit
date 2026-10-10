@@ -1,4 +1,4 @@
-import { reuseAuthorProfiles } from '../public/authors.js';
+import { indexAuthors, reuseAuthorProfiles } from '../public/authors.js';
 import { primaryPaths } from '../public/primary.js';
 
 const api = 'https://api.github.com';
@@ -55,11 +55,13 @@ function httpsUrl(value, hosts) {
 }
 
 function account(user) {
-  return user?.login ? {
-    login: user.login,
-    accountId: Number.isSafeInteger(user.id) ? user.id : undefined,
-    avatar: httpsUrl(user.avatar_url, ['avatars.githubusercontent.com', 'github.com'])
-  } : {};
+  if (!user?.login) return {};
+  const accountId = Number.isSafeInteger(user.id) && user.id > 0 ? user.id : undefined;
+  return {
+    login: user.login, accountId,
+    avatar: httpsUrl(user.avatar_url, ['avatars.githubusercontent.com', 'github.com']) ??
+      (accountId ? 'https://avatars.githubusercontent.com/u/' + accountId + '?s=80' : undefined)
+  };
 }
 
 function validSha(value) {
@@ -95,6 +97,20 @@ async function pullHistory(pull, base, signal) {
   return { number: pull.number, ...result };
 }
 
+async function resolveMissingAuthors(repo, commits, signal) {
+  const groups = [...indexAuthors(commits).values()]
+    .filter(group => !group.some(entry => entry.login))
+    .sort((a, b) => b.length - a.length)
+    .slice(0, token ? 12 : 6);
+
+  for (let offset = 0; offset < groups.length; offset += 3) {
+    await Promise.all(groups.slice(offset, offset + 3).map(async group => {
+      const sample = group.at(-1);
+      Object.assign(sample, await commitAuthor(repo, sample.id, signal, { anonymous: false }));
+    }));
+  }
+}
+
 export async function collectEvents(repo, graph, signal) {
   const base = '/repos/' + repo.fullName;
   const budget = token ? { activities: 12, pulls: 10, commits: 12, timelines: 40 } :
@@ -115,6 +131,9 @@ export async function collectEvents(repo, graph, signal) {
   for (const commit of graph.commits) Object.assign(commit, accountsBySha.get(commit.id));
 
   const activities = normalizeActivity(activity.items, repo, commitsById);
+  const authorResolution = accountsBySha.size
+    ? resolveMissingAuthors(repo, graph.commits, signal).catch(() => {})
+    : Promise.resolve();
   const selected = pulls.items.slice(0, budget.timelines);
   const timelines = new Map();
   for (let offset = 0; offset < selected.length; offset += 5) {
@@ -186,6 +205,8 @@ export async function collectEvents(repo, graph, signal) {
 
   for (const event of activities) if (!merged.has(event.id)) events.push(event);
   const unique = [...new Map(events.map(event => [event.id, event])).values()];
+  await authorResolution;
+  signal.throwIfAborted();
   reuseAuthorProfiles(graph.commits, unique);
   return {
     events: unique,
@@ -195,11 +216,11 @@ export async function collectEvents(repo, graph, signal) {
 }
 
 const authorCache = new Map();
-export async function commitAuthor(repo, sha, signal) {
+export async function commitAuthor(repo, sha, signal, { anonymous = true } = {}) {
   if (!validSha(sha)) return {};
   const key = repo.fullName.toLowerCase() + '/' + sha;
   if (authorCache.has(key)) return authorCache.get(key);
-  const result = await readGitHub('/repos/' + repo.fullName + '/commits/' + sha, signal, { anonymous: true });
+  const result = await readGitHub('/repos/' + repo.fullName + '/commits/' + sha, signal, { anonymous });
   const author = account(result.data?.author);
   if (result.status === 200) authorCache.set(key, author);
   while (authorCache.size > 500) authorCache.delete(authorCache.keys().next().value);
