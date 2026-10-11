@@ -37,13 +37,19 @@ export function avatar(entry) {
   const placeholder = () => {
     wrapper.textContent = (Array.from(entry.login || entry.name || '')[0] ?? '·').toUpperCase();
   };
-  if (entry.avatar) {
+  const fallback = entry.login && Number.isSafeInteger(entry.accountId) && entry.accountId > 0
+    ? 'https://avatars.githubusercontent.com/u/' + entry.accountId + '?s=80' : undefined;
+  const primary = entry.avatar || fallback;
+  if (primary) {
     const image = document.createElement('img');
     image.alt = '';
-    image.src = entry.avatar;
     image.decoding = 'async';
     image.referrerPolicy = 'no-referrer';
-    image.addEventListener('error', placeholder, { once: true });
+    image.addEventListener('error', () => {
+      if (!fallback || image.src === fallback) placeholder();
+      else image.src = fallback;
+    });
+    image.src = primary;
     wrapper.append(image);
   } else placeholder();
   return wrapper;
