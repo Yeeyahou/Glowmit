@@ -1,15 +1,15 @@
 import { lowerBound, replaySpeed, visibleEdges } from './graph.js';
 import { aura, clamp, createBloomBuffer, dot, drawFlame, ink, lerp, luminousTrail, mixColor, paint, paletteFor, smooth, smoothPath, softDot } from './glow.js';
 import { ambientBranchOffset, ambientFlightAt, ambientGroups, planAmbientFlight } from './ambient-motion.js';
-import { drawSpectrum } from './spectrum.js';
+import { drawSpectrum, spectrumTint } from './spectrum.js';
 
 const laneSpacing = 75;
 const verticalRatio = .72;
 const entryY = item => (item.lane ?? item.node?.lane ?? -0.66) * laneSpacing;
 const ambientSeed = Math.floor(Math.random() * 4294967296);
 const warmCore = mixColor('#ffffff', '#ffd34d', .10);
-const mainCore = lightness => mixColor(warmCore, '#302d35', lightness);
-const primaryFringe = (palette, lightness) => mixColor('#f2e8c5', palette.main, lightness);
+const mainCore = lightness => mixColor(warmCore, '#252525', lightness);
+const primaryFringe = (palette, lightness) => mixColor('#ede9dc', palette.main, lightness);
 const dustPerBand = 42;
 const dust = Array.from({ length: dustPerBand * 2 }, (_, index) => {
   const seed = offset => {
@@ -44,7 +44,7 @@ export function canvasSurface(canvas, redraw, { bloom = false, maxDensity = 2 } 
 export function drawDust(surface, time, lightness, bottom) {
   const { context: ctx, size: { width, height } } = surface;
   if (!width || !height) return;
-  const color = mainCore(lightness);
+  const color = paletteFor(lightness).main;
   const count = clamp(Math.round(width / 34), 10, dustPerBand);
   const offset = bottom ? dustPerBand : 0;
   const span = width + 12;
@@ -91,7 +91,7 @@ function ambientTrace(ctx, path, from, to, color, strength) {
 
 const onScreen = (travel, margin) => travel.head > -margin && travel.trace < 1 + margin;
 
-function paintAmbientFlight(ctx, plan, travel, slot, w, h, time, palette, lightness, motion) {
+function paintAmbientFlight(ctx, plan, travel, slot, w, h, time, palette, lightness, motion, home) {
   const { lane, tilt, depth, phase } = plan.group;
   const { main, branches } = travel;
   const shade = lerp(1, .56, lightness);
@@ -99,8 +99,8 @@ function paintAmbientFlight(ctx, plan, travel, slot, w, h, time, palette, lightn
   const y = fraction => h * (lane + depthOffset + tilt * (fraction - .5) + .016 * Math.sin(fraction * 6 + phase * 8));
   const path = x => ({ x, y: y(x / w) });
   const nearInput = 1 - .72 * Math.exp(-((main.head - .51) ** 2 * 18 + (y(main.head) / h - .48) ** 2 * 29));
-  const distance = lane > .55 ? .32 : .68;
-  const strength = (.075 + .15 * depth) * nearInput * distance * (slot ? .80 : 1);
+  const distance = lane < .30 ? .97 : lane > .55 ? .30 : .55;
+  const strength = (.088 + .22 * depth) * nearInput * distance * (slot ? .77 : 1) * (home ? 1 : .23);
   const options = {
     palette, color: primaryFringe(palette, lightness), main: true, phase: phase * 12 + slot * 5.4, time, strength,
     thickness: .26 + depth * .62, softness: 1 - depth * .72,
@@ -123,7 +123,7 @@ function paintAmbientFlight(ctx, plan, travel, slot, w, h, time, palette, lightn
     };
     // A branch emerges from its parent's current tip, gaining light as it separates.
     const birth = smooth(clamp((head - fork) / Math.max(.10, 85 / w), 0, 1));
-    const color = ink(palette, hue);
+    const color = home ? spectrumTint(hue / 7, lightness) : palette.main;
     const age = joined ? main.head - merge : 0;
     const remaining = 1 - smooth(clamp(age / (plan.branchTail + plan.fade), 0, 1));
     const branchStrength = strength * birth * remaining * (index ? lerp(.54, .9, lightness) : lerp(.73, 1.07, lightness));
@@ -133,27 +133,33 @@ function paintAmbientFlight(ctx, plan, travel, slot, w, h, time, palette, lightn
       ...options, color, main: false, strength: branchStrength, thickness: options.thickness * .73,
       phase: options.phase + index * 3.1, tipOpacity, head: !joined
     });
-    if (joined && age < .10) {
-      const pulse = Math.sin(Math.PI * age / .10) ** 2;
-      aura(ctx, merge * w, y(merge), 58 * options.thickness, color,
-        strength * pulse * .37, motion ? time : 0, options.phase + index * 1.7);
+    if (joined && age < .068 && motion && home) {
+      const pulse = 1 - smooth(age / .068);
+      const x = merge * w;
+      const tip = y(merge);
+      aura(ctx, x, tip, 46 * options.thickness, color, strength * pulse * .63, time, options.phase + index * 1.7);
+      drawFlame(ctx, x, tip, {
+        size: 11 * options.thickness, color: options.color, core: mainCore(lightness), lightness,
+        opacity: strength * pulse * 1.45, time, phase: options.phase
+      });
     }
   });
 }
 
-export function drawAmbient(surface, time, lightness, motion, pointer) {
+export function drawAmbient(surface, time, lightness, motion, pointer, home = true) {
   const { context: ctx, size: { width: w, height: h } } = surface;
   if (!w || !h) return;
   const palette = paletteFor(lightness);
   ctx.clearRect(0, 0, w, h);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  drawSpectrum(surface, time, lightness, motion ? pointer : undefined);
+  if (home) drawSpectrum(surface, time, lightness, motion, motion ? pointer : undefined);
 
   for (const group of ambientGroups) {
+    if (!home && (group.lane < .1 || group.lane > .23)) continue;
     const plan = planAmbientFlight(group, w, ambientSeed);
     for (let slot = 0; slot < plan.copies; slot += 1) {
-      paintAmbientFlight(ctx, plan, ambientFlightAt(plan, time, slot), slot, w, h, time, palette, lightness, motion);
+      paintAmbientFlight(ctx, plan, ambientFlightAt(plan, time, slot), slot, w, h, time, palette, lightness, motion, home);
     }
   }
   ctx.globalAlpha = 1;
@@ -286,14 +292,14 @@ function mergeFlash(ctx, x, y, age, incoming, style) {
   const { palette, warmFringe, primaryCore, pathScale, lightness, motion, time } = style;
   const phase = clamp(age / (motion ? 1.08 : .5), 0, 1);
   const energy = (1 - phase) ** 1.65;
-  const radius = (motion ? 174 : 98) * pathScale;
+  const radius = (motion ? 146 : 78) * pathScale;
   const color = incoming.find(edge => !edge.primaryWeight)?.color;
   const tint = color === undefined ? warmFringe : ink(palette, color);
   if (motion) {
     for (const [i, edge] of incoming.slice(0, 3).entries()) {
       const hue = edge.primaryWeight ? warmFringe : ink(palette, edge.color);
-      const offset = Math.sign(edge.from.lane - edge.to.lane) * 15 * pathScale;
-      aura(ctx, x - 12 * pathScale, y + offset, radius * .68, hue, .44 * energy, time, 2 + i * 2.35);
+      const offset = Math.sign(edge.from.lane - edge.to.lane) * 12 * pathScale;
+      aura(ctx, x - 12 * pathScale, y + offset, radius * .62, hue, .40 * energy, time, 2 + i * 2.35);
     }
     const expansion = smooth(clamp(phase * 1.5, 0, 1));
     const wave = (1 - phase) ** 2 * smooth(clamp(phase / .08, 0, 1));
@@ -302,18 +308,19 @@ function mergeFlash(ctx, x, y, age, incoming, style) {
     ctx.scale(1.52, .64);
     ctx.beginPath();
     ctx.arc(0, 0, (16 + 108 * expansion) * pathScale, 0, Math.PI * 2);
-    paint(ctx, tint, 7 * pathScale, .12 * wave);
-    paint(ctx, primaryCore, 1.35 * pathScale, .5 * wave);
+    paint(ctx, tint, 6 * pathScale, .11 * wave);
+    paint(ctx, primaryCore, pathScale, .34 * wave);
     ctx.restore();
     ctx.save();
     ctx.translate(x, y);
-    ctx.scale(2.65, .28);
-    softDot(ctx, 0, 0, 60 * pathScale, primaryCore, .63 * energy);
+    ctx.scale(3.1, .22);
+    softDot(ctx, 0, 0, 47 * pathScale, primaryCore, .76 * energy);
     ctx.restore();
   }
-  aura(ctx, x, y, radius, tint, energy * lerp(.61, .45, lightness), motion ? time : 0, 5);
-  softDot(ctx, x, y, (33 + 17 * phase) * pathScale, primaryCore, .72 * energy);
-  softDot(ctx, x, y, 12 * pathScale, primaryCore, energy);
+  aura(ctx, x, y, radius, tint, energy * lerp(.56, .38, lightness), motion ? time : 0, 5);
+  softDot(ctx, x, y, (24 + 16 * phase) * pathScale, primaryCore, .77 * energy);
+  softDot(ctx, x, y, 8 * pathScale, primaryCore, energy);
+  dot(ctx, x, y, 2.8 * pathScale, primaryCore, energy);
 }
 
 function drawJunctions(ctx, graph, selection, cutoff, map, frame, style) {
@@ -365,8 +372,8 @@ export function drawTimeline(surface, progress, { lightness, motion, time, revea
   const { context: ctx, size: { width: w, height: h } } = surface;
   if (!w || !h) return;
   const palette = paletteFor(lightness);
-  const color = primaryFringe(palette, lightness);
-  const core = mainCore(lightness);
+  const color = palette.main;
+  const core = palette.core;
   const baseline = h - 2.4;
   const y = baseline - 15 * reveal;
   const x = lerp(6, w - 6, progress);
@@ -438,15 +445,15 @@ export function drawReplay(surface, graph, selection, pose, view, options) {
     if (Math.max(first.y, end.y) < -100 || Math.min(first.y, end.y) > h + 100) continue;
     const primary = edge.primaryWeight > 0;
     const color = primary ? warmFringe : ink(palette, edge.color);
-    const coreColor = primary ? primaryCore : mixColor(palette.core, color, lightness);
+    const coreColor = primary ? primaryCore : mixColor(palette.core, color, lerp(.60, .82, lightness));
     const weight = primary ? edge.primaryWeight / 6 : 1;
     if (bloom) {
       paint(bloom, color, (primary ? 19 * weight : 11) * pathScale, .19);
       paint(bloom, coreColor, (primary ? 9 * weight : 5) * pathScale, .31);
     }
     const lineWidth = primary ? edge.primaryWeight : 1.8;
-    paint(ctx, color, (lineWidth + 2.6) * pathScale, .18);
-    paint(ctx, coreColor, lineWidth * pathScale * .78, primary ? .82 : lerp(.63, .76, lightness));
+    paint(ctx, color, (lineWidth + 2.6) * pathScale, .17);
+    paint(ctx, coreColor, lineWidth * pathScale * .76, primary ? .78 : lerp(.62, .80, lightness));
 
     if (edge.from.x < start && from === start) {
       line(ctx, first.x - 19, first.y, first.x - 12, first.y);
@@ -471,7 +478,8 @@ export function drawReplay(surface, graph, selection, pose, view, options) {
       palette, color, lightness, motion, strength: .95,
       thickness: pathScale * (primary ? edge.primaryWeight * .255 : .94), main: primary,
       time, tipTime: visualTime, phase: lane * 1.31 + edge.color * 1.72, amplitude, head: true,
-      coreColor: primary ? primaryCore : undefined, bloomContext: bloom, fineFibres: primary || heads.length <= 6
+      coreColor: primary ? primaryCore : mixColor(palette.core, color, lerp(.20, .80, lightness)),
+      bloomContext: bloom, fineFibres: primary || heads.length <= 6
     });
   }
   surface.bloom?.composite(ctx, w, h);
