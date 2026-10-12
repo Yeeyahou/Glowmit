@@ -1,7 +1,7 @@
-import { clamp, lerp, mixColor, smoothPath } from './glow.js';
+import { clamp, drawFlame, lerp, mixColor, smooth, smoothPath } from './glow.js';
 
 // Each section describes the spine, spread and curvature of the same folded sheet.
-// A narrow section gathers the coloured fibres into a single pearlescent caustic.
+// Every fold meets on the spine at the two narrow sections.
 const sections = [
   //    x, spine, spread,   bow, lower fold
   [-.10, -.99,  1.40,  .41, -.58],
@@ -12,24 +12,44 @@ const sections = [
   [ .82, -.65,   .61,  .33,  .29],
   [1.10, -.96,  1.43,  .80, 1.28]
 ];
-const dark = [
-  ['#9470f5', '#8291ff', '#dad6ff', '#aa9bff', '#9675ef'],
-  ['#5662bc', '#628cde', '#b2ccff', '#9198ff', '#8981c7'],
-  ['#5aa2c7', '#75cee8', '#cbf6fb', '#9ad6ed', '#759ed5'],
-  ['#a36caa', '#e7b5d0', '#f4dfed', '#ed9aab', '#c67caa'],
-  ['#b07578', '#fad0a4', '#fff0d4', '#ffc28e', '#dc9f8a']
-];
-const light = [
-  ['#7465ac', '#5375aa', '#615c8e', '#7165a3', '#8174ac'],
-  ['#7784b5', '#4884aa', '#426f91', '#6891ac', '#8a81ad'],
-  ['#5399a9', '#3e91a4', '#306b87', '#667fa1', '#668b9e'],
-  ['#976799', '#b96e98', '#8b546f', '#b96a83', '#b17ca0'],
-  ['#b69278', '#b18850', '#82683e', '#b98e58', '#bda586']
-];
+const dark = ['#2862ff', '#087fff', '#00c8fb', '#00dc8f', '#72da2e', '#ffcf36', '#ff8b35', '#ff4654'];
+const light = ['#2656bc', '#176cb8', '#007e99', '#078759', '#4f7824', '#9e7905', '#ad4f19', '#ba273f'];
+const ribbonDark = ['#b8a0fa', '#deb2eb', '#ffd0a4', '#ffb586', '#91d8ed', '#9ebeff'];
+const ribbonLight = ['#8269b7', '#ac75aa', '#bc865a', '#b47850', '#518fa9', '#688fc3'];
 const caches = new WeakMap();
-// Fold, fibre, centre of the standing reflection, half-width, colour ramp.
-const reflectiveFibres = [[0, -.91, .17, .19, 0], [0, .90, .43, .22, 2],
-  [1, .78, .72, .18, 4], [1, -.85, .92, .12, 3], [0, -.31, .84, .15, 0]];
+const convergences = [.28, .67];
+const folds = [
+  { count: 77, batches: 15, from: .90, to: 1.65 },
+  { count: 39, batches: 8, from: .19, to: .48 },
+  { count: 13, batches: 5, from: .28, to: .47 }
+];
+function fibreStrand(fold, index) {
+  return 2 * index / (folds[fold].count - 1) - 1 + .004 * Math.sin(index * 2.13 + fold * 3.31);
+}
+
+// Reflective edges follow a subset of the same 129 fibres.
+const reflectiveFibres = [[0, 3, .10], [0, 72, .48], [1, 34, .89], [1, 3, .67], [2, 4, .34]]
+  .map(([fold, index, phase]) => [fold, fibreStrand(fold, index), phase]);
+
+export function spectrumTint(position, lightness) {
+  const sample = clamp(position, 0, 1) * (dark.length - 1);
+  const first = Math.min(Math.floor(sample), dark.length - 2);
+  const at = palette => mixColor(palette[first], palette[first + 1], sample - first);
+  if (lightness === 0) return at(dark);
+  if (lightness === 1) return at(light);
+  return mixColor(at(dark), at(light), lightness);
+}
+
+function ribbonTint(phase, time, lightness) {
+  const travel = phase + time / 54 + .025 * Math.sin(phase * 2 * Math.PI - time * .20);
+  const sample = (travel - Math.floor(travel)) * ribbonDark.length;
+  const index = Math.floor(sample);
+  const next = (index + 1) % ribbonDark.length;
+  const progress = smooth(sample - index);
+  const from = mixColor(ribbonDark[index], ribbonDark[next], progress);
+  const to = mixColor(ribbonLight[index], ribbonLight[next], progress);
+  return mixColor(from, to, lightness);
+}
 
 function frameAt(x) {
   let index = 1;
@@ -59,127 +79,146 @@ function fibreY(frame, strand, fold) {
   return spine + spread * (.09 * strand) + lower * (.07 * arch);
 }
 
-function gradient(ctx, width, colors) {
-  const result = ctx.createLinearGradient(0, 0, width, 0);
-  colors.forEach((color, index) => result.addColorStop([0, .23, .56, .78, 1][index], color));
-  return result;
+function ribbonAmplitude(width, height) {
+  return Math.min(height * .145, width * .24);
 }
 
-function renderRibbon(canvas, width, height, density, theme) {
-  const amplitude = Math.min(height * .145, width * .24);
+function appendFibre(path, frames, strand, fold, baseline, amplitude) {
+  const y = ({ frame }) => baseline + amplitude * fibreY(frame, strand, fold);
+  const points = frames.map(sample => ({ x: sample.x, y: y(sample) }));
+  path.moveTo(points[0].x, points[0].y);
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const first = points[index];
+    const end = points[index + 1];
+    const prev = points[Math.max(0, index - 1)];
+    const next = points[Math.min(points.length - 1, index + 2)];
+    path.bezierCurveTo(first.x + (end.x - prev.x) / 6, first.y + (end.y - prev.y) / 6,
+      end.x - (next.x - first.x) / 6, end.y - (next.y - first.y) / 6, end.x, end.y);
+  }
+}
+
+function buildRibbon(surface, density) {
+  const { context, size: { width, height } } = surface;
   const baseline = height * .775;
-  const top = Math.max(0, Math.floor(baseline - 3.5 * amplitude - 40));
-  canvas.width = Math.ceil(width * density);
-  canvas.height = Math.ceil((height - top) * density);
-  const ctx = canvas.getContext('2d');
+  const amplitude = ribbonAmplitude(width, height);
+  const top = Math.max(0, Math.floor(baseline - 3.5 * amplitude - 28));
+  const plate = context.canvas.ownerDocument.createElement('canvas');
+  plate.width = Math.ceil(width * density);
+  plate.height = Math.ceil((height - top) * density);
+  const ctx = plate.getContext('2d');
   ctx.setTransform(density, 0, 0, density, 0, -top * density);
-  const frames = Array.from({ length: 63 }, (_, i) => {
-    const x = -.02 + 1.04 * i / 62;
-    return { x: width * x, frame: frameAt(x) };
+  const frames = [...Array.from({ length: 63 }, (_, i) => -.02 + 1.04 * i / 62), ...convergences]
+    .sort((a, b) => a - b)
+    .map(x => ({ x: width * x, frame: frameAt(x) }));
+  const bands = [];
+  const rims = reflectiveFibres.map(([fold, strand, phase]) => {
+    const path = new Path2D();
+    appendFibre(path, frames, strand, fold, baseline, amplitude);
+    return { path, phase };
   });
-  const path = (strand, fold) => {
-    smoothPath(ctx, frames.map(({ x, frame }) => ({ x, y: baseline + amplitude * fibreY(frame, strand, fold) })));
-  };
-  const ramps = (theme ? light : dark).map(colors => gradient(ctx, width, colors));
-  const size = clamp(width / 1400, .68, 1.3);
-  function stroke(width, opacity, ramp) {
-    ctx.lineWidth = width * size;
-    ctx.globalAlpha = opacity;
-    ctx.strokeStyle = ramps[ramp];
-    ctx.stroke();
-  }
-
-  // This broad radiance is rasterized once per viewport beneath the fine strands.
-  ctx.filter = 'blur(' + Math.round(12 * size * density) + 'px)';
-  for (const [fold, strand, color] of [[0, -.82, 0], [0, .72, 2], [1, .65, 3], [2, 0, 4]]) {
-    path(strand, fold);
-    stroke(29, theme ? .13 : .24, color);
-    stroke(68, theme ? .045 : .075, color);
-  }
-  ctx.filter = 'none';
-  // The thickness of a translucent fold shows through when projected strands overlap.
-  for (const [fold, lo, hi, hue] of [[0, -.99, -.25, 0], [0, -.24, .72, 1],
-    [0, .73, 1, 2], [1, -.8, .41, 3], [1, .42, 1, 4]]) {
-    const face = frames.map(({ x, frame }) => ({ x, y: baseline + amplitude * fibreY(frame, lo, fold) }));
-    for (const { x, frame } of frames.toReversed()) face.push({ x, y: baseline + amplitude * fibreY(frame, hi, fold) });
-    ctx.beginPath();
-    ctx.moveTo(face[0].x, face[0].y);
-    for (const point of face.slice(1)) ctx.lineTo(point.x, point.y);
-    ctx.closePath();
-    ctx.globalAlpha = theme ? .055 : .081;
-    ctx.fillStyle = ramps[hue];
-    ctx.fill();
-  }
-  for (const [fold, count] of [[0, 77], [1, 39], [2, 13]]) {
-    for (let i = 0; i < count; i += 1) {
-      const t = i / (count - 1);
-      const variation = Math.sin(i * 2.13 + fold * 3.31);
-      const strand = 2 * t - 1 + .004 * variation;
-      path(strand, fold);
-      const ramp = fold === 2 ? 4 : fold === 1 ? (t > .65 ? 4 : 3) : (t < .33 ? 0 : t < .7 ? 1 : 2);
-      const opacity = .30 + .12 * variation + .16 * Math.abs(strand) ** 3;
-      stroke(1.05 + variation * .29, opacity * (theme ? .76 : 1), ramp);
-      if (i % 12 === 0) stroke(2.1, theme ? .11 : .16, ramp);
-    }
-  }
-  // Specular bands give the folds a changing depth along their length.
-  for (const [fold, strand, x, halo, color] of reflectiveFibres) {
-    const shine = ctx.createLinearGradient((x - halo) * width, 0, (x + halo) * width, 0);
-    const tint = (theme ? light : dark)[color][2];
-    shine.addColorStop(0, tint + '00');
-    shine.addColorStop(.5, tint);
-    shine.addColorStop(1, tint + '00');
-    for (const offset of [-.032, 0, .029]) {
-      path(strand + offset, fold);
-      for (const [weight, alpha] of [[10, .046], [3, .16], [.95, .68]]) {
-        ctx.lineWidth = weight * size;
-        ctx.globalAlpha = alpha * (theme ? .65 : 1);
-        ctx.strokeStyle = shine;
-        ctx.stroke();
+  folds.forEach(({ count, batches, from, to }, fold) => {
+    for (let batch = 0; batch < batches; batch += 1) {
+      const first = Math.floor(batch * count / batches);
+      const end = Math.floor((batch + 1) * count / batches);
+      const t = (first + end - 1) / 2 / (count - 1);
+      const path = new Path2D();
+      const accents = new Path2D();
+      for (let index = first; index < end; index += 1) {
+        const strand = fibreStrand(fold, index);
+        appendFibre(path, frames, strand, fold, baseline, amplitude);
+        if ((index + 2 * fold) % 7 === 0) appendFibre(accents, frames, strand, fold, baseline, amplitude);
       }
+      bands.push({ path, accents, phase: lerp(from, to, t), edge: Math.abs(2 * t - 1) ** 3, fold });
     }
-  }
-  for (const [t, color] of [[.28, 2], [.67, 4]]) {
-    const y = baseline + amplitude * fibreY(frameAt(t), 0, 2);
-    const tint = (theme ? light : dark)[color][2];
-    ctx.save();
-    ctx.translate(t * width, y);
-    ctx.rotate(t < .4 ? .09 : -.19);
-    ctx.scale(Math.min(137 * size, width * .15), 17 * size);
-    const caustic = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-    caustic.addColorStop(0, tint);
-    caustic.addColorStop(.19, tint + '9c');
-    caustic.addColorStop(.48, tint + '31');
-    caustic.addColorStop(1, tint + '00');
-    ctx.globalAlpha = theme ? .24 : .60;
-    ctx.fillStyle = caustic;
-    ctx.fillRect(-1, -1, 2, 2);
-    ctx.restore();
-  }
-  return top;
+  });
+  return { plate, ctx, top, bands, rims, width, height, density, clock: -Infinity, lightness: -1 };
 }
 
-function drawPlate(surface, theme, opacity) {
-  if (!opacity) return;
-  const { context: ctx, size: { width, height } } = surface;
-  const density = Math.min(ctx.canvas.width / width, 1.6, Math.sqrt(4_000_000 / (width * height)));
-  let cache = caches.get(surface);
-  if (!cache || cache.width !== width || cache.height !== height || cache.density !== density) {
-    cache = { width, height, density, plates: [] };
-    caches.set(surface, cache);
+function shadeRibbon(ribbon, time, lightness) {
+  const { ctx, width, height, top, bands, rims } = ribbon;
+  const weight = clamp(width / 1400, .68, 1.25);
+  ctx.clearRect(0, top, width, height - top);
+  for (const { path, phase } of rims) {
+    ctx.strokeStyle = ribbonTint(phase, time, lightness);
+    ctx.lineWidth = 16 * weight;
+    ctx.globalAlpha = lerp(.066, .044, lightness);
+    ctx.stroke(path);
+    ctx.lineWidth = 4.4 * weight;
+    ctx.globalAlpha = lerp(.16, .10, lightness);
+    ctx.stroke(path);
   }
-  let plate = cache.plates[theme];
-  if (!plate) {
-    const canvas = ctx.canvas.ownerDocument.createElement('canvas');
-    plate = { canvas, top: renderRibbon(canvas, width, height, density, theme) };
-    cache.plates[theme] = plate;
+  for (const { path, accents, phase, edge, fold } of bands) {
+    ctx.strokeStyle = ribbonTint(phase, time, lightness);
+    ctx.lineWidth = (fold === 2 ? .83 : 1.10) * weight;
+    ctx.globalAlpha = (.26 + edge * .16) * lerp(1, .82, lightness);
+    ctx.stroke(path);
+    ctx.lineWidth = 1.6 * weight;
+    ctx.globalAlpha = .16 * lerp(1, .72, lightness);
+    ctx.stroke(accents);
   }
+  ribbon.clock = time;
+  ribbon.lightness = lightness;
+}
+
+function drawRibbon(surface, time, lightness) {
+  const { context, size: { width, height } } = surface;
+  // Cache the geometry and shade a single bounded surface at a lower rate than the moving highlights.
+  const density = Math.min(context.canvas.width / width, 1.25, Math.sqrt(1_800_000 / (width * height)));
+  let ribbon = caches.get(surface);
+  if (!ribbon || ribbon.width !== width || ribbon.height !== height || ribbon.density !== density) {
+    ribbon = buildRibbon(surface, density);
+    caches.set(surface, ribbon);
+  }
+  if (time - ribbon.clock >= 1 / 25 || time < ribbon.clock || Math.abs(lightness - ribbon.lightness) >= .025 ||
+      (lightness !== ribbon.lightness && (lightness === 0 || lightness === 1))) {
+    shadeRibbon(ribbon, time, lightness);
+  }
+  context.globalAlpha = 1;
+  context.drawImage(ribbon.plate, 0, ribbon.top, width, height - ribbon.top);
+}
+
+function wash(ctx, x, y, length, width, angle, tint, opacity) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.scale(length, width);
+  const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+  halo.addColorStop(0, tint);
+  halo.addColorStop(.18, tint + 'e5');
+  halo.addColorStop(.48, tint + '42');
+  halo.addColorStop(1, tint + '00');
   ctx.globalAlpha = opacity;
-  ctx.drawImage(plate.canvas, 0, plate.top, width, height - plate.top);
+  ctx.fillStyle = halo;
+  ctx.fillRect(-1, -1, 2, 2);
+  ctx.restore();
+}
+
+function drawConvergence(ctx, width, height, position, time, lightness, energy) {
+  const amplitude = ribbonAmplitude(width, height);
+  const yAt = x => height * .775 + amplitude * frameAt(x)[0];
+  const x = width * position;
+  const y = yAt(position);
+  const angle = Math.atan2(yAt(position + .005) - yAt(position - .005), width * .01);
+  const size = clamp(width / 1100, .53, 1.25);
+  const length = Math.min(width * .19, 135 * size) * (1 + energy * .32);
+  const core = mixColor('#ffffff', '#242424', lightness);
+  const cool = ribbonTint(.65, time, lightness);
+  const warm = ribbonTint(.32, time, lightness);
+  const edge = size * (2.2 + energy * 2.3);
+  wash(ctx, x, y - edge, length, (8 + 11 * energy) * size, angle, cool, .32 + energy * .26);
+  wash(ctx, x, y + edge, length, (8 + 11 * energy) * size, angle, warm, .29 + energy * .24);
+  wash(ctx, x, y, length, (18 + 30 * energy) * size, angle, core, lerp(.33, .21, lightness) + energy * .24);
+  wash(ctx, x, y, length * .73, (3.8 + 5.1 * energy) * size, angle, core, .57 + energy * .32);
+  if (energy > .025) {
+    drawFlame(ctx, x, y, {
+      size: (6 + 19 * energy) * size, color: mixColor('#ffffff', '#5b5b5b', lightness), core, lightness,
+      opacity: energy * .94, time, phase: position * 29, heading: angle
+    });
+  }
 }
 
 function drawSignal(ctx, width, height, position, strand, fold, color, core, power) {
-  const amplitude = Math.min(height * .145, width * .24);
+  const amplitude = ribbonAmplitude(width, height);
   const at = x => height * .775 + amplitude * fibreY(frameAt(x), strand, fold);
   const tail = Math.min(153 / width, .19);
   const end = Math.min(1.005, position);
@@ -214,16 +253,16 @@ function drawSignal(ctx, width, height, position, strand, fold, color, core, pow
   ctx.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
 }
 
-function reflectPointer(ctx, width, height, pointer, lightness) {
+function reflectPointer(ctx, width, height, pointer, time, lightness) {
   const baseline = height * .775;
-  const amplitude = Math.min(height * .145, width * .24);
+  const amplitude = ribbonAmplitude(width, height);
   const radius = clamp(width * .045, 30, 60);
   if (Math.abs(pointer.y - baseline) > amplitude * 2.5 + radius) return;
   const frame = frameAt(pointer.x / width);
   const nearby = [];
-  for (const [fold, strand, , , hue] of reflectiveFibres) {
+  for (const [fold, strand, phase] of reflectiveFibres) {
     const distance = Math.abs(baseline + amplitude * fibreY(frame, strand, fold) - pointer.y);
-    if (distance < radius) nearby.push({ fold, strand, hue, strength: (1 - (distance / radius) ** 2) ** 2 });
+    if (distance < radius) nearby.push({ fold, strand, phase, strength: (1 - (distance / radius) ** 2) ** 2 });
   }
   if (!nearby.length) return;
   const reach = clamp(width * .096, 68, 140);
@@ -232,8 +271,8 @@ function reflectPointer(ctx, width, height, pointer, lightness) {
     return { x, frame: frameAt(x / width) };
   });
   const exposure = 1 / Math.sqrt(Math.max(1, nearby.reduce((sum, fibre) => sum + fibre.strength, 0)));
-  for (const { fold, strand, hue, strength } of nearby) {
-    const tint = mixColor(dark[hue][2], light[hue][2], lightness);
+  for (const { fold, strand, phase, strength } of nearby) {
+    const tint = ribbonTint(phase, time, lightness);
     const shine = ctx.createLinearGradient(pointer.x - reach, 0, pointer.x + reach, 0);
     shine.addColorStop(0, tint + '00');
     shine.addColorStop(.27, tint + '32');
@@ -250,21 +289,28 @@ function reflectPointer(ctx, width, height, pointer, lightness) {
   }
 }
 
-export function drawSpectrum(surface, time, lightness, pointer) {
-  drawPlate(surface, 0, 1 - lightness);
-  drawPlate(surface, 1, lightness);
+export function drawSpectrum(surface, time, lightness, motion, pointer) {
   const { context, size: { width, height } } = surface;
-  if (pointer) reflectPointer(context, width, height, pointer, lightness);
-  const core = mixColor('#fff4e6', '#393646', lightness);
-  const pulseColor = mixColor('#a9bcff', '#417f9b', lightness);
-  const warm = mixColor('#f6c8ba', '#a76a83', lightness);
-  const speed = 64 / Math.max(750, width);
-  for (const phase of [0, .65]) {
-    const head = ((time * speed + .12 + phase) % 1.3) - .10;
-    drawSignal(context, width, height, head, 0, 2, warm, core, .97);
-    // The dispersed signal travels along the sheet and recoheres at its narrow sections.
-    drawSignal(context, width, height, head, -.81, 0, pulseColor, core, .81);
-    drawSignal(context, width, height, head, .62, 1, warm, core, .66);
+  const colourTime = motion ? time : 0;
+  drawRibbon(surface, colourTime, lightness);
+  if (pointer) reflectPointer(context, width, height, pointer, colourTime, lightness);
+
+  const speed = 75 / Math.max(570, width);
+  const heads = motion ? [.04, .64].map(phase => ((time * speed + phase + .12) % 1.3) - .10) : [];
+  const core = mixColor('#ffffff', '#333333', lightness);
+  const cool = ribbonTint(.65, colourTime, lightness);
+  const warm = ribbonTint(.32, colourTime, lightness);
+  for (const head of heads) {
+    drawSignal(context, width, height, head, fibreStrand(2, 6), 2, cool, core, .76);
+    drawSignal(context, width, height, head, fibreStrand(0, 7), 0, cool, core, .69);
+    drawSignal(context, width, height, head, fibreStrand(1, 31), 1, warm, core, .66);
+  }
+  for (const merge of convergences) {
+    const energy = heads.reduce((peak, head) => {
+      const distance = (head - merge) / speed;
+      return Math.max(peak, 1 - smooth(clamp(Math.abs(distance) / (distance < 0 ? .49 : 1.10), 0, 1)));
+    }, 0);
+    drawConvergence(context, width, height, merge, colourTime, lightness, energy);
   }
   context.globalAlpha = 1;
 }
