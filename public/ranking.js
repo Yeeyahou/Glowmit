@@ -3,10 +3,6 @@ import { avatar, formatNumber, get } from './ui.js';
 
 const limit = 10;
 const rowHeight = 41;
-const tones = [
-  ['#8cc8f5', '#11788e'], ['#d8aaf5', '#9b427f'], ['#f5bb82', '#a77b20'],
-  ['#87dfb3', '#147f7f'], ['#f7a0ba', '#ad4373'], ['#aea7f6', '#655b9d']
-];
 
 const displayName = author => author.login ? '@' + author.login : author.name || 'Unknown author';
 const compareRank = (a, b) => b.count - a.count || a.name.localeCompare(b.name) || a.order - b.order;
@@ -77,9 +73,6 @@ function makeRow(data) {
   bar.append(fill);
   identity.append(avatar(data.profile), name, count);
   node.append(identity, bar);
-  const [dark, light] = tones[data.order % tones.length];
-  node.style.setProperty('--rank-dark', dark);
-  node.style.setProperty('--rank-light', light);
   return { node, identity, name, count, fill, photo: data.profile.avatar };
 }
 
