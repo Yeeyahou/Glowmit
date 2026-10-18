@@ -7,12 +7,12 @@ import { clamp, lerp, mixColor, smooth } from './glow.js';
 import { dateOnly, formatNumber, fullDate, get } from './ui.js';
 
 const root = document.documentElement;
-const systemTheme = matchMedia('(prefers-color-scheme: dark)');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const finePointer = matchMedia('(any-hover: hover) and (any-pointer: fine)');
 const field = get('repository');
 const rangeStart = get('range-start');
 const rangeEnd = get('range-end');
+const startReplay = get('start-replay');
 const back = get('back');
 const theme = get('theme');
 const themeMeta = document.querySelector('meta[name="theme-color"]');
@@ -49,7 +49,7 @@ const player = createPlayer({ themeLightness, reducedMotion: () => reducedMotion
 
 function drawStillAmbient() {
   if (ambient && currentScreen !== 'replay') {
-    drawAmbient(ambient, ambientTime, themeLightness(), !reducedMotion.matches, ribbonPointer);
+    drawAmbient(ambient, ambientTime, themeLightness(), !reducedMotion.matches, ribbonPointer, currentScreen === 'home');
   }
 }
 
@@ -64,7 +64,7 @@ function ambientTick(now) {
   if (document.hidden || reducedMotion.matches) return;
   if (lastAmbientFrame !== null) ambientTime += Math.min(now - lastAmbientFrame, 100) / 1000;
   lastAmbientFrame = now;
-  if (currentScreen !== 'replay') drawAmbient(ambient, ambientTime, themeLightness(), true, ribbonPointer);
+  if (currentScreen !== 'replay') drawAmbient(ambient, ambientTime, themeLightness(), true, ribbonPointer, currentScreen === 'home');
   if (now - lastDustFrame >= 48) {
     drawStillDust();
     lastDustFrame = now;
@@ -96,15 +96,14 @@ window.addEventListener('blur', () => { ribbonPointer = undefined; });
 function paintTheme(amount) {
   themeBlend = amount;
   root.style.setProperty('--theme-mix', (amount * 100).toFixed(3) + '%');
-  themeMeta.content = mixColor('#0b0d16', '#f7f5ef', amount);
+  themeMeta.content = mixColor('#0a0a0a', '#f5f5f5', amount);
   if (ambientFrame === null) { drawStillAmbient(); drawStillDust(); }
   drawHistogram();
   player.paintTheme();
 }
 
 function applyTheme() {
-  const current = explicitTheme === 'light' || explicitTheme === 'dark'
-    ? explicitTheme : systemTheme.matches ? 'dark' : 'light';
+  const current = explicitTheme === 'light' ? 'light' : 'dark';
   root.dataset.theme = current;
   const next = current === 'dark' ? 'light' : 'dark';
   theme.setAttribute('aria-label', 'Switch to ' + next + ' theme');
@@ -131,7 +130,6 @@ theme.addEventListener('click', () => {
   try { localStorage.setItem('glowmit-theme', explicitTheme); } catch {}
   applyTheme();
 });
-systemTheme.addEventListener('change', applyTheme);
 reducedMotion.addEventListener('change', () => { applyTheme(); updateAmbient(); player.render(); });
 document.addEventListener('visibilitychange', updateAmbient);
 
@@ -156,6 +154,7 @@ function switchScreen(target) {
 function loadState(status, message) {
   get('loading').hidden = status !== 'loading';
   get('range-section').hidden = status !== 'ready';
+  startReplay.hidden = status !== 'ready';
   get('load-error').hidden = status !== 'error';
   if (status === 'loading') get('load-stage').textContent = message;
   if (status === 'error') get('load-error-text').textContent = message;
@@ -307,7 +306,7 @@ function drawHistogram() {
   if (!histogram || !graph || currentScreen !== 'setup') return;
   const { context, size: { width, height } } = histogram;
   if (!width || !height) return;
-  const bins = Math.min(graph.entries.length, Math.max(2, Math.floor(width / 5.5)));
+  const bins = Math.min(graph.entries.length, Math.max(2, Math.floor(width / 8)));
   const { peaks, maximum } = activityColumns(bins);
   const gutter = 10;
   const span = width - gutter * 2;
@@ -317,12 +316,8 @@ function drawHistogram() {
   const left = gutter + start / divisor * span - barWidth / 2;
   const right = gutter + end / divisor * span + barWidth / 2;
   const amount = themeLightness();
-  const spectrum = context.createLinearGradient(gutter, 0, width - gutter, 0);
-  spectrum.addColorStop(0, mixColor('#82dad5', '#136a74', amount));
-  spectrum.addColorStop(.50, mixColor('#a6a3eb', '#6564a4', amount));
-  spectrum.addColorStop(1, mixColor('#e5b3d2', '#9a4d7b', amount));
   const columns = new Path2D();
-  const baseline = height - 8;
+  const baseline = height - 4;
   for (let bin = 0; bin < bins; bin += 1) {
     if (!peaks[bin]) continue;
     const barHeight = peaks[bin] / maximum * (baseline - 5);
@@ -331,12 +326,12 @@ function drawHistogram() {
   }
   context.clearRect(0, 0, width, height);
   context.save();
-  context.fillStyle = mixColor('#525761', '#beb9ba', amount);
+  context.fillStyle = mixColor('#444444', '#c6c6c6', amount);
   context.fill(columns);
   context.beginPath();
   context.rect(left, 0, right - left, height);
   context.clip();
-  context.fillStyle = spectrum;
+  context.fillStyle = mixColor('#b3b3b3', '#656565', amount);
   context.fill(columns);
   context.restore();
 }
@@ -419,7 +414,7 @@ back.addEventListener('click', () => {
     switchScreen('home');
   }
 });
-get('start-replay').addEventListener('click', () => {
+startReplay.addEventListener('click', () => {
   if (!graph) return;
   switchScreen('replay');
   player.start(graph, start, end);
