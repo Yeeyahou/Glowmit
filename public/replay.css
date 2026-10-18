@@ -51,3 +51,27 @@
 :root[data-screen="replay"] .theme-button > svg { width: 23px; height: 23px; pointer-events: none; }
 .zoom-controls { position: absolute; z-index: 3; bottom: var(--replay-bottom); right: calc(var(--tool-gutter) + var(--replay-button-size) + 7px); }
 .speed-button { font-size: .78rem; font-weight: 550; font-variant-numeric: tabular-nums; }
+
+.replay-count {
+  position: absolute; z-index: 3; left: max(var(--replay-gutter), env(safe-area-inset-left));
+  bottom: calc(var(--replay-bottom) + (var(--replay-button-size) - 17px) / 2);
+  display: flex; align-items: baseline; gap: .5em;
+  pointer-events: none; color: var(--muted); font-size: .75rem;
+  text-shadow: 0 0 5px var(--bg), 0 0 9px var(--bg);
+}
+.replay-count strong { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.moment {
+  position: absolute; top: 0; left: 0; z-index: 1; pointer-events: none; white-space: nowrap;
+  color: var(--muted); font-size: .74rem; font-weight: 550; line-height: 1.25;
+  font-variant-numeric: tabular-nums; text-shadow: 0 0 5px var(--bg), 0 0 9px var(--bg);
+}
+.branch-tooltip, .details, .ranking-panel {
+  border: 1px solid var(--line); background: var(--replay-panel);
+  box-shadow: 0 8px 28px -15px var(--shadow);
+}
+.branch-tooltip {
+  position: absolute; top: 0; left: 0; z-index: 3; pointer-events: none;
+  max-width: min(288px, calc(100vw - 16px)); padding: 5px 8px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  border-radius: 5px; color: var(--fg); font-size: .75rem; line-height: 1.25;
+}
