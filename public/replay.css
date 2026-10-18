@@ -149,3 +149,18 @@
   transform-origin: left; animation: rank-arrive .32s cubic-bezier(.22,.8,.26,1) both;
 }
 @keyframes rank-arrive { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+.details {
+  position: absolute; z-index: 4; right: var(--tool-gutter); top: max(68px, calc(env(safe-area-inset-top) + 48px));
+  width: min(350px, calc(100% - var(--replay-gutter) * 2)); max-height: calc(100% - 127px); overflow: auto;
+  border-radius: 10px; padding: 11px 16px 16px; overscroll-behavior: contain;
+}
+.details-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.details h2 { margin: 0; }
+.detail-item { display: grid; gap: 6px; margin-top: 6px; padding-top: 11px; border-top: 1px solid var(--line); }
+.detail-who { display: flex; gap: 7px; align-items: center; font-weight: 600; font-size: .85rem; }
+.detail-item time, .detail-item small { color: var(--muted); font-size: .76rem; }
+.detail-item p { margin: 0; overflow-wrap: anywhere; font-size: .88rem; line-height: 1.46; }
+.detail-links { display: flex; gap: 10px; flex-wrap: wrap; }
+.detail-links a { display: inline-flex; gap: 4px; align-items: center; color: var(--fg); font-size: .79rem; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.detail-links svg { width: 14px; height: 14px; }
