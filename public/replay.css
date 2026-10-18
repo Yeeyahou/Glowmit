@@ -12,3 +12,42 @@
 .replay-stage { position: absolute; inset: 0; isolation: isolate; }
 .replay-stage canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 .replay-stage canvas:active { cursor: grabbing; }
+
+:root[data-screen="replay"] .app-header {
+  top: max(18px, env(safe-area-inset-top));
+  left: max(var(--replay-gutter), env(safe-area-inset-left));
+  right: var(--tool-gutter);
+  gap: 8px;
+}
+.header-repo {
+  min-width: 0; display: flex; align-items: center; gap: 8px;
+  color: var(--muted); font-size: .84rem; font-weight: 550; line-height: 1.35;
+}
+.header-repo > :first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.replay-tools, .zoom-controls { display: flex; align-items: center; gap: 1px; }
+.replay-tools { margin-left: auto; }
+
+:root[data-screen="replay"] :is(.round-button, .theme-button) {
+  width: var(--replay-button-size); height: var(--replay-button-size); padding: 0;
+  isolation: isolate; overflow: hidden; border: 1px solid transparent; border-radius: 50%;
+  background: transparent; color: var(--muted); box-shadow: none;
+}
+:root[data-screen="replay"] .round-button { position: relative; }
+:root[data-screen="replay"] :is(.round-button, .theme-button)::before {
+  content: ''; position: absolute; z-index: -1; left: var(--glint-x, 50%); top: var(--glint-y, 50%);
+  width: 1px; height: 1px; transform: translate(-50%, -50%); border-radius: 50%;
+  box-shadow: 0 0 14px 7px var(--accent-soft);
+  pointer-events: none; opacity: 0; transition: opacity .2s ease;
+}
+:root[data-screen="replay"] :is(.round-button, .theme-button):is(:hover, :focus-visible) {
+  color: var(--fg); background: var(--hover); border-color: var(--line);
+}
+:root[data-screen="replay"] :is(.round-button, .theme-button):is(:hover, :focus-visible)::before { opacity: 1; }
+:root[data-screen="replay"] :is(#play, .round-button[aria-expanded="true"], .round-button[aria-pressed="true"]) { color: var(--fg); }
+:root[data-screen="replay"] .round-button > svg { width: 17px; height: 17px; pointer-events: none; }
+:root[data-screen="replay"] .theme-button {
+  right: var(--tool-gutter); bottom: var(--replay-bottom);
+}
+:root[data-screen="replay"] .theme-button > svg { width: 23px; height: 23px; pointer-events: none; }
+.zoom-controls { position: absolute; z-index: 3; bottom: var(--replay-bottom); right: calc(var(--tool-gutter) + var(--replay-button-size) + 7px); }
+.speed-button { font-size: .78rem; font-weight: 550; font-variant-numeric: tabular-nums; }
