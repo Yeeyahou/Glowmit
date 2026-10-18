@@ -75,3 +75,37 @@
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   border-radius: 5px; color: var(--fg); font-size: .75rem; line-height: 1.25;
 }
+
+.event-badges { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.event-badge {
+  pointer-events: auto; position: absolute; top: 0; left: 0;
+  width: 24px; height: 24px; display: grid; place-items: center; padding: 3px;
+  border: 1px solid var(--line); border-radius: 50% 50% 50% 4px;
+  color: var(--fg); background: var(--replay-panel); text-decoration: none;
+  opacity: .79; transition: opacity .16s ease, border-color .16s ease;
+}
+.event-badge.is-below { border-radius: 4px 50% 50% 50%; }
+.event-badge[aria-current="true"] { width: 30px; height: 30px; opacity: 1; }
+.event-badge:is(:hover, :focus-visible) { opacity: 1; border-color: var(--field-edge); z-index: 1; }
+.event-badge[data-arrival] :is(.avatar, .commit-message) { animation: commit-arrive .28s ease-out both; }
+@keyframes commit-arrive {
+  from { opacity: .36; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.commit-message {
+  position: absolute; left: calc(100% + 6px); top: 50%; margin-top: -8px;
+  display: block; max-width: var(--message-width); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--fg); font-size: .76rem; font-weight: 500; line-height: 16px;
+  pointer-events: none; visibility: hidden;
+  text-shadow: 0 0 5px var(--bg), 0 0 9px var(--bg);
+}
+.event-badge.is-label-left .commit-message { left: auto; right: calc(100% + 6px); }
+.event-badge:is([aria-current="true"], :hover, :focus-visible) .commit-message { visibility: visible; }
+.event-badges:has(.event-badge[aria-current="false"]:is(:hover, :focus-visible))
+  .event-badge[aria-current="true"] .commit-message { visibility: hidden; }
+.avatar {
+  display: grid; place-items: center; flex: 0 0 auto; width: 20px; height: 20px;
+  border-radius: 50%; overflow: hidden; color: var(--accent); background: var(--accent-soft); font-size: .65rem;
+}
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.event-badge .avatar { width: 100%; height: 100%; }
