@@ -1,39 +1,62 @@
 # Glowmit
 
-Replay a public GitHub repository’s history from its first commit to its latest, and watch branches split and merge as glowing paths.
+**English** · [한국어](README.ko.md)
 
-## 로컬 실행
+Glowmit turns the commit history of a public GitHub repository into moving trails of light. Follow a feature branch as it splits from the main line, watch the paths meet at a merge, and pause to open the change on GitHub.
 
-Node.js 22 이상과 Git이 필요합니다. 이 폴더에서 실행합니다.
+![In the Glowmit demo, gold and green trails split from the white main line and rejoin it at two separate merges.](docs/images/replay.webp)
+
+*The built-in demo follows 24 commits. This excerpt shows two branches merging back into `main`.*
+
+## Run locally
+
+With Node.js 22 or later and Git installed, run these commands in a terminal.
 
 ```sh
+git clone https://github.com/Yeeyahou/Glowmit.git
+cd Glowmit
 npm start
 ```
 
-- [Glowmit 열기](http://127.0.0.1:4173/)에서 공개 GitHub 레포 링크를 붙여넣습니다.
-- [발표용 데모](http://127.0.0.1:4173/?demo=1)는 이력 수집 없이 바로 재생할 수 있습니다.
-- `npm run check`로 문법, 주소 처리, 커밋 그래프와 시간 탐색을 확인합니다.
+[Open Glowmit](http://127.0.0.1:4173/) to explore a public repository. To try the replay without fetching anything from GitHub, [open the local demo](http://127.0.0.1:4173/?demo=1) and choose **Start replay**.
 
-서버는 GitHub에서 커밋을 부분 복제하고 기본 브랜치·브랜치·태그에서 도달할 수 있는 커밋 이력을 읽습니다. 이 프로세스는 100,000개까지 지원하며 요청에 최대 크기와 시간이 적용됩니다. GitHub 활동, PR, 프로필 사진의 표시 범위는 API에 남은 공개 기록과 요청 한도에 따릅니다. 필요하면 서버 환경 변수 `GITHUB_TOKEN`을 설정해 활동과 PR의 조회 여유를 늘릴 수 있습니다.
+## From repository to replay
 
-기본 서버 주소는 루프백입니다. 실행하는 환경에 맞게 `HOST`와 `PORT`를 설정할 수 있습니다.
+| Paste a repository link | Choose a replay range |
+| --- | --- |
+| ![The dark home screen with the Glowmit repository URL in the input field.](docs/images/home.png) | ![The light range picker with part of the demo selected, covering 11 commits and 5 events.](docs/images/range.png) |
+| Paste a public GitHub URL and press **Enter**. Glowmit reads the commits and their parents to reconstruct the paths. | Drag either handle to narrow the replay. The bars show commit activity, and the dates and messages identify the endpoints. Choose **Full history** to reset. |
 
-## 과제용 AWS 배포
+### Read a merge
 
-[CloudFormation 템플릿](infra/ec2.yaml)은 서울 리전에 전용 VPC(`10.10.0.0/16`), 퍼블릭 서브넷(`10.10.1.0/24`), 인터넷 게이트웨이, EC2(`t4g.small`)와 고정 공인 IPv4를 만든다. Nginx는 80번 포트에서 Node 서버로 요청을 전달하고 이력 API의 NDJSON 스트리밍을 유지한다. 관리와 앱 갱신에는 AWS Systems Manager를 사용한다.
+Drag the timeline to revisit a branch point, or open **Event details** to pause on a merge. In the demo below, `972221f0` joined the two paths at 16:12 KST. Pull request `#8` was marked as merged a minute later. On a public repository, the detail panel links to the original GitHub records when available.
 
-AWS CLI v2의 `personal` 프로필로 로그인한 상태에서 개인 계정 ID를 인자로 전달한다. 스크립트는 STS가 반환한 계정 ID가 일치할 때만 진행한다. Node.js 22 이상과 AWS CLI가 필요하다.
+![Light-theme replay paused at the merge of light-trails, with separate entries for pull request 8 and merge commit 972221f0.](docs/images/details.png)
+
+Use **Commit ranking** to see who has contributed up to the current point in your selected range. You can also change the playback speed, zoom in on a split, or switch themes while keeping your place.
+
+## History and limits
+
+Glowmit reads the history reachable from the repository’s branches and tags. It accepts up to 100,000 commits, subject to request size and time limits. Pull requests, branch activity, and author profiles depend on GitHub’s public records and API rate limits. An optional server-side `GITHUB_TOKEN` increases the available API quota.
+
+<details>
+<summary>Development and AWS deployment</summary>
+
+The local server binds to `127.0.0.1:4173`. Set `HOST` and `PORT` to change it. Run `npm run check` to verify the app.
+
+For the course deployment, the CloudFormation template provisions a dedicated VPC (`10.10.0.0/16`), a public subnet (`10.10.1.0/24`), an internet gateway, a `t4g.small` EC2 instance, and a static public IPv4 address in Seoul. Nginx proxies HTTP traffic on port 80 to Node.js and preserves the history stream. [CloudFormation template](infra/ec2.yaml)
+
+Sign in to AWS CLI v2 with the `personal` profile. Replace `PERSONAL_ACCOUNT_ID` with your 12-digit AWS account ID.
 
 ```sh
 aws sts get-caller-identity --profile personal --region ap-northeast-2
 bash scripts/deploy-ec2.sh PERSONAL_ACCOUNT_ID
 ```
 
-스크립트는 현재 로컬 앱을 검사하고, 비공개 S3 버킷에 배포 패키지를 올린 뒤 EC2에서 체크섬과 응답을 확인한다. 앱을 수정한 뒤 같은 명령을 실행하면 새 버전을 배포한다. 배포가 끝나면 실제 저장소 입력 주소와 `?demo=1` 발표용 데모 주소를 출력한다.
+The script verifies the account ID, checks the app, uploads the release to a private S3 bucket, and uses Systems Manager to verify the checksum, install the release, and check the app response on EC2. It prints the app and demo URLs. Run it again to deploy an update.
 
-EC2, EBS, 고정 공인 IPv4는 사용 중 요금이 발생할 수 있다. 발표 후 모든 배포 리소스를 정리하려면 CloudFormation의 `glowmit-course` 출력에 있는 `ReleaseBucketName` 버킷을 비운 다음 스택을 삭제한다.
+EC2, EBS, and the public IPv4 address can incur charges. To remove the deployment, empty the bucket named in the `ReleaseBucketName` output, then delete the `glowmit-course` CloudFormation stack.
 
-## 구현 문서
+</details>
 
-- [화면·연출·데이터 구현 명세](docs/IMPLEMENTATION_SPEC.md)
-- [Codex 작업 지침](AGENTS.md)
+[Implementation specification (Korean)](docs/IMPLEMENTATION_SPEC.md) · [Repository guidelines (Korean)](AGENTS.md)
