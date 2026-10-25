@@ -98,17 +98,18 @@ async function handle(request, response) {
   }
 }
 
+export default async function handleRequest(request, response) {
+  try {
+    await handle(request, response);
+  } catch (error) {
+    if (response.destroyed) return;
+    if (response.headersSent) response.end();
+    else reply(response, error instanceof URIError ? 400 : 500, { message: 'Could not process the request.' });
+  }
+}
+
 export function createGlowmitServer() {
-  return createServer((request, response) => {
-    handle(request, response).catch(error => {
-      if (response.destroyed) return;
-      if (response.headersSent) {
-        response.end();
-        return;
-      }
-      reply(response, error instanceof URIError ? 400 : 500, { message: 'Could not process the request.' });
-    });
-  });
+  return createServer(handleRequest);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
