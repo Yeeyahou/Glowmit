@@ -20,6 +20,8 @@ export class HistoryError extends Error {
 }
 
 function git(args, signal) {
+  const bundled = process.env.GLOWMIT_BUNDLED_GIT === '1';
+  const gitDirectory = join(process.cwd(), 'server', 'vercel-git');
   const env = {
     PATH: process.env.PATH,
     GIT_TERMINAL_PROMPT: '0',
@@ -27,10 +29,16 @@ function git(args, signal) {
     GIT_CONFIG_GLOBAL: '/dev/null',
     GIT_NO_REPLACE_OBJECTS: '1',
     GIT_ASKPASS: '/usr/bin/false',
+    ...(bundled ? {
+      PATH: gitDirectory + ':' + process.env.PATH,
+      GIT_EXEC_PATH: gitDirectory,
+      LD_LIBRARY_PATH: join(gitDirectory, 'lib'),
+      GIT_SSL_CAINFO: join(gitDirectory, 'ca-bundle.crt')
+    } : {}),
     ...(process.env.HTTPS_PROXY ? { HTTPS_PROXY: process.env.HTTPS_PROXY } : {}),
     ...(process.env.NO_PROXY ? { NO_PROXY: process.env.NO_PROXY } : {})
   };
-  return run('git', [
+  return run(bundled ? join(gitDirectory, 'git') : 'git', [
     '-c', 'credential.helper=', '-c', 'protocol.allow=never',
     '-c', 'protocol.https.allow=always', '-c', 'http.lowSpeedLimit=500',
     '-c', 'http.lowSpeedTime=15', ...args
