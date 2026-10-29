@@ -1,0 +1,7 @@
+docs/
+infra/
+AGENTS.md
+README*.md
+scripts/deploy-ec2.sh
+scripts/check.mjs
+.env*
