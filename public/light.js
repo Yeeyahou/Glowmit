@@ -1,6 +1,7 @@
 import { lowerBound, replaySpeed, visibleEdges } from './graph.js';
 import { aura, clamp, createBloomBuffer, dot, drawFlame, ink, lerp, luminousTrail, mixColor, paint, paletteFor, smooth, smoothPath, softDot } from './glow.js';
 import { ambientBranchOffset, ambientFlightAt, ambientGroups, planAmbientFlight } from './ambient-motion.js';
+import { drawSpectrum } from './spectrum.js';
 
 const laneSpacing = 75;
 const verticalRatio = .72;
@@ -97,11 +98,12 @@ function paintAmbientFlight(ctx, plan, travel, slot, w, h, time, palette, lightn
   const depthOffset = slot ? (lane > .78 ? -.048 : .043) : 0;
   const y = fraction => h * (lane + depthOffset + tilt * (fraction - .5) + .016 * Math.sin(fraction * 6 + phase * 8));
   const path = x => ({ x, y: y(x / w) });
-  const nearInput = 1 - .62 * Math.exp(-((main.head - .51) ** 2 * 18 + (y(main.head) / h - .48) ** 2 * 29));
-  const strength = (.22 + .58 * depth) * nearInput * (slot ? .84 : 1);
+  const nearInput = 1 - .72 * Math.exp(-((main.head - .51) ** 2 * 18 + (y(main.head) / h - .48) ** 2 * 29));
+  const distance = lane > .55 ? .32 : .68;
+  const strength = (.075 + .15 * depth) * nearInput * distance * (slot ? .80 : 1);
   const options = {
     palette, color: primaryFringe(palette, lightness), main: true, phase: phase * 12 + slot * 5.4, time, strength,
-    thickness: .29 + depth * 1.27, softness: 1 - depth * .91,
+    thickness: .26 + depth * .62, softness: 1 - depth * .72,
     motion: motion && depth > .42, head: true, lightness, amplitude: .77
   };
   if (onScreen(main, plan.haloMargin)) {
@@ -139,13 +141,14 @@ function paintAmbientFlight(ctx, plan, travel, slot, w, h, time, palette, lightn
   });
 }
 
-export function drawAmbient(surface, time, lightness, motion) {
+export function drawAmbient(surface, time, lightness, motion, pointer) {
   const { context: ctx, size: { width: w, height: h } } = surface;
   if (!w || !h) return;
   const palette = paletteFor(lightness);
   ctx.clearRect(0, 0, w, h);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+  drawSpectrum(surface, time, lightness, motion ? pointer : undefined);
 
   for (const group of ambientGroups) {
     const plan = planAmbientFlight(group, w, ambientSeed);
@@ -468,7 +471,7 @@ export function drawReplay(surface, graph, selection, pose, view, options) {
       palette, color, lightness, motion, strength: .95,
       thickness: pathScale * (primary ? edge.primaryWeight * .255 : .94), main: primary,
       time, tipTime: visualTime, phase: lane * 1.31 + edge.color * 1.72, amplitude, head: true,
-      coreColor: primary ? primaryCore : undefined, bloomContext: bloom
+      coreColor: primary ? primaryCore : undefined, bloomContext: bloom, fineFibres: primary || heads.length <= 6
     });
   }
   surface.bloom?.composite(ctx, w, h);

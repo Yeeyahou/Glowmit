@@ -9,6 +9,7 @@ import { dateOnly, formatNumber, fullDate, get } from './ui.js';
 const root = document.documentElement;
 const systemTheme = matchMedia('(prefers-color-scheme: dark)');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const finePointer = matchMedia('(any-hover: hover) and (any-pointer: fine)');
 const field = get('repository');
 const rangeStart = get('range-start');
 const rangeEnd = get('range-end');
@@ -26,11 +27,13 @@ let explicitTheme;
 let themeBlend = null;
 let themeFrame = null;
 let ambientFrame = null;
+let ribbonPointer;
 let ambientTime = 3.6;
 let lastAmbientFrame = null;
 let lastDustFrame = -Infinity;
 let ambient;
 let histogram;
+let histogramData;
 let topDust;
 let bottomDust;
 
@@ -46,7 +49,7 @@ const player = createPlayer({ themeLightness, reducedMotion: () => reducedMotion
 
 function drawStillAmbient() {
   if (ambient && currentScreen !== 'replay') {
-    drawAmbient(ambient, ambientTime, themeLightness(), !reducedMotion.matches);
+    drawAmbient(ambient, ambientTime, themeLightness(), !reducedMotion.matches, ribbonPointer);
   }
 }
 
@@ -61,7 +64,7 @@ function ambientTick(now) {
   if (document.hidden || reducedMotion.matches) return;
   if (lastAmbientFrame !== null) ambientTime += Math.min(now - lastAmbientFrame, 100) / 1000;
   lastAmbientFrame = now;
-  if (currentScreen !== 'replay') drawAmbient(ambient, ambientTime, themeLightness(), true);
+  if (currentScreen !== 'replay') drawAmbient(ambient, ambientTime, themeLightness(), true, ribbonPointer);
   if (now - lastDustFrame >= 48) {
     drawStillDust();
     lastDustFrame = now;
@@ -82,10 +85,18 @@ function updateAmbient() {
   if (!reducedMotion.matches) ambientFrame = requestAnimationFrame(ambientTick);
 }
 
+document.addEventListener('pointermove', event => {
+  if (currentScreen === 'home' && finePointer.matches && !reducedMotion.matches && event.pointerType === 'mouse') {
+    ribbonPointer = { x: event.clientX, y: event.clientY };
+  } else ribbonPointer = undefined;
+}, { passive: true });
+document.documentElement.addEventListener('pointerleave', () => { ribbonPointer = undefined; });
+window.addEventListener('blur', () => { ribbonPointer = undefined; });
+
 function paintTheme(amount) {
   themeBlend = amount;
   root.style.setProperty('--theme-mix', (amount * 100).toFixed(3) + '%');
-  themeMeta.content = mixColor('#09090b', '#f5f4f0', amount);
+  themeMeta.content = mixColor('#0b0d16', '#f7f5ef', amount);
   if (ambientFrame === null) { drawStillAmbient(); drawStillDust(); }
   drawHistogram();
   player.paintTheme();
@@ -126,6 +137,7 @@ document.addEventListener('visibilitychange', updateAmbient);
 
 function switchScreen(target) {
   if (currentScreen === 'replay' && target !== 'replay') player.stop();
+  ribbonPointer = undefined;
   currentScreen = target;
   screens.forEach(screen => { get(screen).hidden = screen !== target; });
   get('ambient').hidden = target === 'replay';
@@ -247,6 +259,7 @@ async function loadRepository(repo) {
   const controller = ownRequest();
   repository = repo;
   graph = undefined;
+  histogramData = undefined;
   setIdentity(repo.fullName, false);
   loadState('loading', 'Checking repository');
   switchScreen('setup');
@@ -270,39 +283,62 @@ function loadDemo() {
   accept(buildGraph(demoHistory()));
 }
 
+function activityColumns(bins) {
+  if (histogramData?.graph === graph && histogramData.bins === bins) return histogramData;
+  const entries = graph.entries;
+  const day = 86_400_000;
+  const dailyCommits = new Map();
+  for (const commit of graph.nodes) {
+    const date = Math.floor(commit.time / day);
+    dailyCommits.set(date, (dailyCommits.get(date) ?? 0) + 1);
+  }
+  // Keep columns aligned with the handles, which select replay order even when Git dates cross.
+  const peaks = new Uint32Array(bins);
+  for (let index = 0; index < entries.length; index += 1) {
+    const bin = Math.round(index / Math.max(1, entries.length - 1) * (bins - 1));
+    const count = dailyCommits.get(Math.floor(entries[index].time / day)) ?? 0;
+    peaks[bin] = Math.max(peaks[bin], count);
+  }
+  histogramData = { graph, bins, peaks, maximum: Math.max(...peaks, 1) };
+  return histogramData;
+}
+
 function drawHistogram() {
   if (!histogram || !graph || currentScreen !== 'setup') return;
   const { context, size: { width, height } } = histogram;
   if (!width || !height) return;
-  const entries = graph.entries;
-  const bins = Math.min(49, Math.max(12, Math.floor(width / 8)));
-  const totals = new Float64Array(bins);
-  const highlights = new Uint8Array(bins);
-  for (let index = 0; index < entries.length; index += 1) {
-    const item = entries[index];
-    const bin = Math.min(bins - 1, Math.floor((index / Math.max(1, entries.length - 1)) * bins));
-    totals[bin] += item.parents ? 1 : .45;
-    if (item.type === 'merge' || item.type === 'pr-merge' || item.split) highlights[bin] = 1;
-  }
-  const maximum = Math.max(...totals, 1);
-  const gutter = 9;
-  const distance = (width - gutter * 2) / bins;
+  const bins = Math.min(graph.entries.length, Math.max(2, Math.floor(width / 5.5)));
+  const { peaks, maximum } = activityColumns(bins);
+  const gutter = 10;
+  const span = width - gutter * 2;
+  const distance = span / Math.max(1, bins - 1);
+  const barWidth = Math.min(7, distance * .61);
+  const divisor = Math.max(1, graph.entries.length - 1);
+  const left = gutter + start / divisor * span - barWidth / 2;
+  const right = gutter + end / divisor * span + barWidth / 2;
   const amount = themeLightness();
-  const color = mixColor('#8f939c', '#776c74', amount);
-  const highlightColor = mixColor('#dce0e7', '#45353f', amount);
-  context.clearRect(0, 0, width, height);
-  for (let index = 0; index < bins; index += 1) {
-    const fraction = (index + .5) / bins;
-    const active = (fraction >= (start - .5) / Math.max(1, entries.length - 1) &&
-      fraction <= (end + .5) / Math.max(1, entries.length - 1)) || entries.length === 1;
-    const y = 3 + Math.sqrt(totals[index] / maximum) * (height - 9);
-    context.fillStyle = highlights[index] ? highlightColor : color;
-    context.globalAlpha = active ? totals[index] ? .68 : .20 : .16;
-    context.beginPath();
-    context.roundRect(gutter + index * distance + 1, height - y, Math.max(1, distance - 2.3), y, 1.7);
-    context.fill();
+  const spectrum = context.createLinearGradient(gutter, 0, width - gutter, 0);
+  spectrum.addColorStop(0, mixColor('#82dad5', '#136a74', amount));
+  spectrum.addColorStop(.50, mixColor('#a6a3eb', '#6564a4', amount));
+  spectrum.addColorStop(1, mixColor('#e5b3d2', '#9a4d7b', amount));
+  const columns = new Path2D();
+  const baseline = height - 8;
+  for (let bin = 0; bin < bins; bin += 1) {
+    if (!peaks[bin]) continue;
+    const barHeight = peaks[bin] / maximum * (baseline - 5);
+    columns.roundRect(gutter + bin * distance - barWidth / 2, baseline - barHeight,
+      barWidth, barHeight, Math.min(barWidth / 2, barHeight / 2, 1.3));
   }
-  context.globalAlpha = 1;
+  context.clearRect(0, 0, width, height);
+  context.save();
+  context.fillStyle = mixColor('#525761', '#beb9ba', amount);
+  context.fill(columns);
+  context.beginPath();
+  context.rect(left, 0, right - left, height);
+  context.clip();
+  context.fillStyle = spectrum;
+  context.fill(columns);
+  context.restore();
 }
 
 function updateRange() {

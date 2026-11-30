@@ -4,10 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="Replay a public GitHub repository’s history and watch branches split and merge as glowing paths.">
-  <meta name="theme-color" content="#09090b">
+  <meta name="theme-color" content="#0b0d16">
   <title>Glowmit</title>
   <link rel="icon" href="/glowmit.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/instrument-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/instrument-serif-italic-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/instrument.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -31,6 +34,7 @@
   <div class="light-dust" aria-hidden="true"><canvas id="dust-top"></canvas><canvas id="dust-bottom"></canvas></div>
   <div id="ambient" class="ambient" aria-hidden="true"><canvas id="ambient-canvas"></canvas></div>
   <header class="app-header">
+    <div class="wordmark"><img src="/glowmit.svg" alt="" width="32" height="32"><span>Glowmit</span></div>
     <button type="button" id="back" class="round-button" aria-label="Back to repository input" hidden><svg><use href="#i-back"/></svg></button>
     <div id="header-repo" class="header-repo" hidden>
       <span id="header-name"></span>
@@ -56,8 +60,9 @@
   <main>
     <section class="screen home" id="home">
       <form id="repository-form" class="home-form" novalidate>
-        <h1><label for="repository">Paste a repository link</label></h1>
+        <h1><label for="repository">Paste a <em>repository link</em></label></h1>
         <div class="repo-field">
+          <svg class="field-branch" aria-hidden="true"><use href="#i-branch"/></svg>
           <input id="repository" name="repository" type="text" inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false" maxlength="512" aria-describedby="input-error" placeholder="https://github.com/owner/repository" required>
           <button type="submit" aria-label="Open repository"><svg><use href="#i-arrow"/></svg></button>
         </div>
@@ -68,7 +73,7 @@
     <section class="screen setup" id="setup" aria-labelledby="setup-title" hidden>
       <div class="setup-card">
         <div class="repo-identity"><svg><use href="#i-branch"/></svg><span id="setup-repo"></span><span id="setup-demo" class="demo-tag" hidden>Demo</span></div>
-        <h1 id="setup-title" tabindex="-1">Choose a replay range</h1>
+        <h1 id="setup-title" tabindex="-1">Choose a <em>replay range</em></h1>
 
         <div id="loading" class="loading" role="status" aria-live="polite">
           <div class="loading-bar" aria-hidden="true"></div>
@@ -84,8 +89,9 @@
             <div><label for="range-start">Start</label><strong id="start-date"></strong><span id="start-message"></span></div>
             <div><label for="range-end">End</label><strong id="end-date"></strong><span id="end-message"></span></div>
           </div>
+          <p class="histogram-caption" id="histogram-caption">Peak daily commits <span>(UTC)</span></p>
           <div class="range-control" id="range-control">
-            <canvas id="range-histogram" aria-hidden="true"></canvas>
+            <canvas id="range-histogram" role="img" aria-labelledby="histogram-caption" title="Peak daily commits (UTC) in each replay interval"></canvas>
             <div class="range-rails"><div id="range-fill"></div></div>
             <input type="range" id="range-start" min="0" max="1" step="1" value="0">
             <input type="range" id="range-end" min="0" max="1" step="1" value="1">

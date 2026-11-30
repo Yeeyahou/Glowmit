@@ -231,7 +231,8 @@ export function luminousTrail(ctx, path, from, to, options) {
   if (to - from < .3) return;
   const {
     palette, color, strength, thickness, time, phase, motion, head, lightness = 0,
-    amplitude = 1, softness = .2, main = false, tipOpacity = 1, coreColor, bloomContext, tipTime = time
+    amplitude = 1, softness = .2, main = false, tipOpacity = 1, coreColor, bloomContext,
+    tipTime = time, fineFibres = false
   } = options;
   const samples = to - from > 140 ? 22 : 12;
   const points = Array.from({ length: samples + 1 }, (_, index) => path(lerp(from, to, index / samples)));
@@ -285,6 +286,17 @@ export function luminousTrail(ctx, path, from, to, options) {
       }
       paint(ctx, fringe, (strand ? 2.8 : 4.1) * thickness, lerp(.14, .09, lightness) * strength);
       paint(ctx, center, (strand ? .62 : .94) * thickness, lerp(.24, .29, lightness) * strength);
+      // Resolve the moving edge of a replay trail into fine fibres that meet at its tip.
+      if (fineFibres && to - from > 65) {
+        for (const fraction of [.38, .72]) {
+          const fibres = ripples.map((point, index) => ({
+            x: lerp(points[index].x, point.x, fraction),
+            y: lerp(points[index].y, point.y, fraction)
+          }));
+          smoothPath(ctx, fibres);
+          paint(ctx, fringe, .68 * thickness, lerp(.56, .42, lightness) * strength);
+        }
+      }
     }
   }
 
