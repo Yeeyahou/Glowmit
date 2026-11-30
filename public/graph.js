@@ -1,6 +1,8 @@
 import { indexAuthors } from './authors.js';
 import { primaryPaths } from './primary.js';
 
+export const replaySpeed = 250;
+
 export const eventLabels = {
   commit: 'Commit', merge: 'Merge commit', branch: 'Branch created', delete: 'Branch deleted',
   push: 'Push', 'force-push': 'Force push', 'pr-open': 'PR opened', 'pr-merge': 'PR merged',
@@ -103,6 +105,28 @@ function assignLanes(sorted, byId, primary, hasPeer) {
   }
 }
 
+function assignBranchNames(sorted, byId, history, layout) {
+  function nameTip(id, name) {
+    const node = byId.get(id);
+    if (name && node && !node.primaryWeight) node.branchName ??= name;
+  }
+  for (const branch of history.branches) nameTip(branch.id, branch.name);
+  for (const event of history.events) {
+    if (event.headCommit) nameTip(event.headCommit, event.ref);
+    if (['push', 'force-push', 'delete'].includes(event.type)) nameTip(event.anchor, event.ref);
+  }
+  const sharedName = layout.map(branch => branch.name).filter(Boolean).join(' / ');
+  for (let index = sorted.length - 1; index >= 0; index -= 1) {
+    const node = sorted[index];
+    if (node.primaryWeight) {
+      node.branchName = node.primaryName ?? sharedName;
+    } else if (node.branchName) {
+      const parent = byId.get(node.parents[0]);
+      if (parent?.lane === node.lane) nameTip(parent.id, node.branchName);
+    }
+  }
+}
+
 function edgeIndex(edges, start = 0, end = edges.length) {
   if (start === end) return null;
   const center = (start + end) >>> 1;
@@ -128,6 +152,7 @@ export function buildGraph(history) {
   const { sorted, children } = sortCommits(commits, byId);
   const { routes, layout } = primaryPaths(history, byId, sorted.at(-1)?.id);
   assignLanes(sorted, byId, routes, layout.length > 1);
+  assignBranchNames(sorted, byId, history, layout);
   for (const node of sorted) {
     node.type = node.parents.length > 1 ? 'merge' : 'commit';
     node.split = (children.get(node.id)?.length ?? 0) > 1;
@@ -147,7 +172,6 @@ export function buildGraph(history) {
   while (eventIndex < events.length) entries.push(events[eventIndex++]);
 
   let x = 0;
-  let clock = 0;
   const commitCounts = [0];
   const byAnchor = new Map();
   entries.forEach((entry, index) => {
@@ -159,8 +183,6 @@ export function buildGraph(history) {
     if (index) x += companion ? 25 : highlight ? 105 : isCommit ? 59 : 47;
     entry.x = x;
     entry.index = index;
-    entry.clock = clock;
-    clock += companion ? .68 : special ? 4.1 : highlight ? 3.4 : isCommit ? 1.36 : 1.08;
     commitCounts.push(commitCounts.at(-1) + Number(isCommit));
     if (entry.node) {
       if (!byAnchor.has(entry.node.id)) byAnchor.set(entry.node.id, []);
@@ -169,6 +191,9 @@ export function buildGraph(history) {
   });
 
   const edges = [];
+  const firstParentEdges = new Map();
+  const junctions = new Map(sorted.filter(node => node.split || node.type === 'merge')
+    .map(node => [node.id, { incoming: [], outgoing: [] }]));
   for (const to of sorted) {
     to.parents.forEach((id, index) => {
       const from = byId.get(id);
@@ -179,32 +204,40 @@ export function buildGraph(history) {
       let color = to.color;
       if (!primaryWeight && to.primaryWeight) color = from.color;
       else if (!primaryWeight && divergent && to.parents.length > 1 && index > 0) color = from.color;
-      edges.push({
-        from, to, color, primaryWeight, phase: (from.index % 23) * 0.63 + to.color,
+      const edge = {
+        from, to, color, primaryWeight,
+        branchName: index === 0 ? to.branchName ?? (!divergent ? from.branchName : undefined) : from.branchName,
         main: Boolean(primaryWeight && from.lane === 0 && to.lane === 0)
-      });
+      };
+      edges.push(edge);
+      if (index === 0) firstParentEdges.set(to.id, edge);
+      junctions.get(from.id)?.outgoing.push(edge);
+      junctions.get(to.id)?.incoming.push(edge);
     });
   }
   edges.sort((a, b) => a.from.x - b.from.x || a.to.x - b.to.x);
-  return { entries, nodes: sorted, edges: edgeIndex(edges), commitCounts, history, byAnchor,
+  return { entries, nodes: sorted, edges: edgeIndex(edges), commitCounts, history, byAnchor, junctions, firstParentEdges,
     primaryBranches: layout, authorGroups: indexAuthors(sorted) };
 }
 
 export function makeSelection(graph, start, end) {
   const first = graph.entries[start];
   const last = graph.entries[end];
-  const units = last.clock - first.clock;
-  const seconds = units ? units * .22 : 2.1;
-  return { first, last, start, end, units, seconds };
+  const distance = last.x - first.x;
+  return { first, last, start, end, distance, seconds: distance ? distance / replaySpeed : 2.1 };
+}
+
+export function advanceReplay(selection, progress, elapsed, scale, rate) {
+  const seconds = selection.distance ? selection.seconds * scale : selection.seconds;
+  // Avoid catching up in a single jump after a delayed frame.
+  return Math.min(1, progress + Math.min(elapsed, 50) * rate / (1000 * seconds));
 }
 
 export function pointInTime(graph, selection, progress) {
-  const { first, last, start, end, units } = selection;
-  const clock = first.clock + units * progress;
-  if (progress >= 1 || start === end) return { entry: last, x: last.x, clock };
-  const next = lowerBound(graph.entries, clock + 1e-8, 'clock');
+  const { first, last, start, end, distance } = selection;
+  if (progress >= 1 || start === end) return { entry: last, x: last.x };
+  const x = first.x + distance * progress;
+  const next = lowerBound(graph.entries, x + 1e-8, 'x');
   const entry = graph.entries[Math.max(start, Math.min(end, next - 1))];
-  const after = graph.entries[entry.index + 1] ?? last;
-  const t = (clock - entry.clock) / (after.clock - entry.clock || 1);
-  return { entry, x: entry.x + (after.x - entry.x) * Math.min(1, Math.max(0, t)), clock };
+  return { entry, x: Math.max(entry.x, x) };
 }

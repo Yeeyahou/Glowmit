@@ -2,7 +2,7 @@ import { parseRepository } from './repository.js';
 import { buildGraph, label } from './graph.js';
 import { demoHistory } from './demo.js';
 import { createPlayer } from './player.js';
-import { canvasSurface, drawAmbient } from './light.js';
+import { canvasSurface, drawAmbient, drawDust } from './light.js';
 import { clamp, lerp, mixColor, smooth } from './glow.js';
 import { dateOnly, formatNumber, fullDate, get } from './ui.js';
 
@@ -28,8 +28,11 @@ let themeFrame = null;
 let ambientFrame = null;
 let ambientTime = 3.6;
 let lastAmbientFrame = null;
+let lastDustFrame = -Infinity;
 let ambient;
 let histogram;
+let topDust;
+let bottomDust;
 
 try { explicitTheme = localStorage.getItem('glowmit-theme'); } catch {}
 const lightMode = () => root.dataset.theme === 'light';
@@ -37,6 +40,8 @@ const themeLightness = () => themeBlend ?? Number(lightMode());
 
 ambient = canvasSurface(get('ambient-canvas'), drawStillAmbient);
 histogram = canvasSurface(get('range-histogram'), drawHistogram);
+topDust = canvasSurface(get('dust-top'), drawStillDust, { maxDensity: 1 });
+bottomDust = canvasSurface(get('dust-bottom'), drawStillDust, { maxDensity: 1 });
 const player = createPlayer({ themeLightness, reducedMotion: () => reducedMotion.matches });
 
 function drawStillAmbient() {
@@ -45,23 +50,35 @@ function drawStillAmbient() {
   }
 }
 
+function drawStillDust() {
+  const amount = themeLightness();
+  if (topDust) drawDust(topDust, ambientTime, amount, false);
+  if (bottomDust) drawDust(bottomDust, ambientTime, amount, true);
+}
+
 function ambientTick(now) {
   ambientFrame = null;
-  if (currentScreen === 'replay' || document.hidden || reducedMotion.matches) return;
+  if (document.hidden || reducedMotion.matches) return;
   if (lastAmbientFrame !== null) ambientTime += Math.min(now - lastAmbientFrame, 100) / 1000;
   lastAmbientFrame = now;
-  drawAmbient(ambient, ambientTime, themeLightness(), true);
+  if (currentScreen !== 'replay') drawAmbient(ambient, ambientTime, themeLightness(), true);
+  if (now - lastDustFrame >= 48) {
+    drawStillDust();
+    lastDustFrame = now;
+  }
   ambientFrame = requestAnimationFrame(ambientTick);
 }
 
 function updateAmbient() {
   lastAmbientFrame = null;
+  lastDustFrame = -Infinity;
   if (ambientFrame !== null) {
     cancelAnimationFrame(ambientFrame);
     ambientFrame = null;
   }
-  if (currentScreen === 'replay' || document.hidden) return;
+  if (document.hidden) return;
   drawStillAmbient();
+  drawStillDust();
   if (!reducedMotion.matches) ambientFrame = requestAnimationFrame(ambientTick);
 }
 
@@ -69,7 +86,7 @@ function paintTheme(amount) {
   themeBlend = amount;
   root.style.setProperty('--theme-mix', (amount * 100).toFixed(3) + '%');
   themeMeta.content = mixColor('#09090b', '#f5f4f0', amount);
-  if (ambientFrame === null) drawStillAmbient();
+  if (ambientFrame === null) { drawStillAmbient(); drawStillDust(); }
   drawHistogram();
   player.paintTheme();
 }

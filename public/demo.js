@@ -46,13 +46,13 @@ export function demoHistory() {
   const events = [
     event('branch', 6, 1, { ref: 'light-trails', anchor: ids.c }),
     event('branch', 24.5, 2, { ref: 'light-theme', anchor: ids.d }),
-    event('pr-open', 50.1, 1, { number: 8, ref: 'light-trails', anchor: ids.c2, message: 'Draw light trails' }),
+    event('pr-open', 50.1, 1, { number: 8, ref: 'light-trails', anchor: ids.c2, headCommit: ids.c3, message: 'Draw light trails' }),
     event('pr-review', 75, 2, { number: 8, anchor: ids.c3, message: 'Review the branch animation' }),
     event('pr-merge', 77.01, 0, { number: 8, ref: 'light-trails', anchor: ids.m1, message: 'Draw light trails' }),
-    event('pr-merge', 98.02, 2, { number: 12, ref: 'light-theme', anchor: ids.m2, message: 'Tune light mode' }),
+    event('pr-merge', 98.02, 2, { number: 12, ref: 'light-theme', anchor: ids.m2, headCommit: ids.d2, message: 'Tune light mode' }),
     event('branch', 126, 1, { ref: 'light-motion', anchor: ids.h }),
-    event('pr-merge', 145.01, 0, { number: 16, ref: 'activity', anchor: ids.m3, message: 'Add activity markers' }),
-    event('pr-merge', 193.01, 0, { number: 21, ref: 'light-motion', anchor: ids.m4, message: 'Layer the motion of light' })
+    event('pr-merge', 145.01, 0, { number: 16, ref: 'activity', anchor: ids.m3, headCommit: ids.r2, message: 'Add activity markers' }),
+    event('pr-merge', 193.01, 0, { number: 21, ref: 'light-motion', anchor: ids.m4, headCommit: ids.j3, message: 'Layer the motion of light' })
   ];
   return {
     demo: true, repository: { fullName: 'glowmit / sample' }, commits, events,

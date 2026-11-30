@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { parseRepository } from '../public/repository.js';
-import { buildGraph, makeSelection, pointInTime, visibleEdges } from '../public/graph.js';
+import { advanceReplay, buildGraph, makeSelection, pointInTime, replaySpeed, visibleEdges } from '../public/graph.js';
 import { demoHistory } from '../public/demo.js';
-import { drawReplay, framingScale } from '../public/light.js';
+import { drawDust, drawReplay, drawTimeline, framingScale, replayTrail } from '../public/light.js';
+import { buildCommitRanking } from '../public/ranking.js';
 import { ambientBranchOffset, ambientFlightAt, ambientGroups, planAmbientFlight } from '../public/ambient-motion.js';
-import { paletteFor } from '../public/glow.js';
+import { createBloomBuffer, drawFlame, flameState, paletteFor } from '../public/glow.js';
 import { parseGitLog } from '../server/history.mjs';
 import { reuseAuthorProfiles } from '../public/authors.js';
 
@@ -77,8 +78,31 @@ const longRange = makeSelection(long, 0, long.entries.length - 1);
 const shortRange = makeSelection(long, 0, 5);
 assert.equal(long.entries.length, 1300);
 assert.ok(longRange.seconds > 76, 'long replays must not be forced into a fixed time limit');
-assert.equal(pointInTime(long, longRange, .5 / longRange.seconds).x,
-  pointInTime(long, shortRange, .5 / shortRange.seconds).x, 'the same elapsed time moves the same distance');
+const longTravel = pointInTime(long, longRange, .5 / longRange.seconds).x;
+const shortTravel = pointInTime(long, shortRange, .5 / shortRange.seconds).x;
+assert.ok(Math.abs(longTravel - shortTravel) < 1e-7, 'the same elapsed time moves the same distance');
+const boundary = long.nodes[7];
+const beforeBoundary = long.firstParentEdges.get(boundary.id);
+const afterBoundary = long.firstParentEdges.get(long.nodes[8].id);
+const mapTrail = (x, y) => ({ x, y });
+const tailBefore = replayTrail(long, beforeBoundary, boundary.x - 170, boundary.x, mapTrail);
+const tailAfter = replayTrail(long, afterBoundary, boundary.x - 169, boundary.x + 1, mapTrail);
+assert.equal(tailBefore.start + 1, tailAfter.start, 'the tail does not restart at a commit boundary');
+assert.deepEqual(tailBefore.path(boundary.x - 100), tailAfter.path(boundary.x - 100));
+
+const rankModel = buildCommitRanking([
+  { id: 'prev', index: 0, name: 'Lee' },
+  { id: 'a1', index: 1, login: 'erin' },
+  { id: 'b1', index: 3, authorKey: 'b', name: 'Ji' },
+  { id: 'b2', index: 4, authorKey: 'b', name: 'Ji' },
+  { id: 'a2', index: 6, login: 'Erin', accountId: 10 },
+  { id: 'a3', index: 7, login: 'Erin', accountId: 10 },
+  { id: 'next', index: 8, authorKey: 'b', name: 'Ji' }
+], 1, 7);
+assert.deepEqual(rankModel.at(7).rows.map(row => row.count), [3, 2]);
+assert.deepEqual(rankModel.at(4).rows.map(row => [row.name.toLowerCase(), row.count]), [['ji', 2], ['@erin', 1]]);
+assert.deepEqual(rankModel.at(2).rows.map(row => row.count), [1], 'non-commit events do not increase rankings');
+assert.equal(rankModel.at(4).scale, rankModel.at(7).scale, 'bar scale is stable when seeking');
 
 const graph = buildGraph(demoHistory());
 const byId = new Map(graph.nodes.map(node => [node.id, node]));
@@ -91,32 +115,113 @@ for (const node of graph.nodes) for (const id of node.parents) {
 const edges = visibleEdges(graph.edges, 0, Infinity);
 assert.equal(edges.length, 27);
 assert.ok(edges.some(edge => edge.from.lane !== edge.to.lane));
+const findNode = message => graph.nodes.find(node => node.message === message);
+assert.equal(findNode('Draw the first light trail').branchName, 'light-trails');
+assert.equal(findNode('Add PR markers').branchName, 'activity');
+assert.equal(findNode('Add the playback controls').branchName, 'main');
+const mergeTrack = edges.find(edge => edge.from === findNode('Animate the branch split') && edge.to.type === 'merge');
+assert.equal(mergeTrack.branchName, 'light-trails', 'the merging light keeps its own branch name');
+assert.ok(graph.junctions.get(mergeTrack.to.id).incoming.includes(mergeTrack));
+const split = graph.nodes.find(node => node.split);
+assert.ok(graph.junctions.get(split.id).outgoing.some(edge => edge.to.lane !== split.lane));
 const selection = makeSelection(graph, 2, graph.entries.length - 2);
 assert.equal(pointInTime(graph, selection, 0).entry, selection.first);
 assert.equal(pointInTime(graph, selection, 1).entry, selection.last);
 const merge = graph.nodes.find(node => node.type === 'merge');
-const seek = (merge.clock - selection.first.clock) / selection.units;
+const seek = (merge.x - selection.first.x) / selection.distance;
 assert.equal(pointInTime(graph, selection, seek).entry, merge);
 
 const full = makeSelection(graph, 0, graph.entries.length - 1);
 const opening = pointInTime(graph, full, 0);
-const mergeFraction = (merge.clock - full.first.clock) / full.units;
+const mergeFraction = (merge.x - full.first.x) / full.distance;
 const junction = pointInTime(graph, full, mergeFraction);
+const eventTypes = new Set();
+for (const entry of graph.entries.slice(0, -1)) {
+  eventTypes.add(entry.type);
+  const progress = (entry.x - full.first.x) / full.distance;
+  for (const scale of [.8, 1.7, 3]) {
+    const next = pointInTime(graph, full, advanceReplay(full, progress, 16, scale, 1));
+    assert.ok(Math.abs((next.x - entry.x) * scale - replaySpeed * .016) < 1e-7,
+      'commits, event markers, and camera zoom share a screen speed');
+  }
+}
+assert.ok(eventTypes.has('commit') && eventTypes.has('merge') && eventTypes.has('pr-merge'));
+assert.equal(advanceReplay(full, 0, 200, 2, 1), advanceReplay(full, 0, 50, 2, 1),
+  'a delayed frame cannot skip a large screen distance');
 let curves = 0;
+let compositePasses = 0;
 const context = {
   clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, bezierCurveTo() { curves += 1; },
+  quadraticCurveTo() {},
   arc() {}, fill() {}, stroke() {}, save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, fillRect() {},
+  setTransform() {}, drawImage() { compositePasses += 1; },
   createRadialGradient() { return { addColorStop() {} }; },
   createLinearGradient() { return { addColorStop() {} }; }
 };
+const flicker = Array.from({ length: 25 }, (_, index) => flameState(index / 24, 1.4));
+assert.deepEqual(flicker[0], flameState(0, 1.4), 'the same phase and time produce the same flame');
+assert.ok(flicker.every(frame => frame.energy >= .78 && frame.energy <= 1.12));
+assert.ok(flicker.slice(1).filter((frame, index) => Math.abs(frame.energy - flicker[index].energy) > .03).length >= 8,
+  'the head flickers several times per second');
+function flameAngles(time, heading) {
+  let angle = 0;
+  const transforms = [];
+  const halos = [];
+  const rays = [];
+  drawFlame({
+    ...context,
+    save() { transforms.push(angle); },
+    restore() { angle = transforms.pop(); },
+    rotate(value) { angle += value; },
+    fillRect() { halos.push(angle); },
+    fill() { rays.push(angle); }
+  }, 50, 50, { size: 9, color: '#f2e8c5', core: '#fffbe8', lightness: 0, opacity: 1, time, phase: 1.4, heading });
+  return { halos, rays };
+}
+const level = flameAngles(0, 0);
+const curve = flameAngles(.7, .9);
+assert.deepEqual(level.halos, [0, 0, 0, 0]);
+assert.deepEqual(curve.halos, level.halos, 'the haze keeps its screen angle as the flame turns');
+assert.notEqual(curve.rays[0], level.rays[0], 'the rays still follow the flame direction');
+for (const reveal of [0, .5, 1]) {
+  drawTimeline({ context, size: { width: 700, height: 65 } }, .42,
+    { lightness: 0, motion: true, time: 1.4, reveal, pointerX: 380 });
+}
+let dustPositions = [];
+const dustSurface = { size: { width: 1280, height: 210 }, context: {
+  ...context, arc(x, y, radius) { dustPositions.push({ x, y, radius }); }
+} };
+drawDust(dustSurface, 0, 0, false);
+assert.ok(dustPositions.length >= 34 && dustPositions.length <= 42);
+assert.ok(dustPositions.every(grain => grain.radius >= .55 && grain.radius <= 3.09 && grain.y >= 0 && grain.y <= 210));
+const earlierDust = dustPositions;
+dustPositions = [];
+drawDust(dustSurface, 2, 0, false);
+assert.notDeepEqual(dustPositions, earlierDust, 'edge dust drifts between frames');
+assert.ok(dustPositions.every((grain, index) => Math.abs(grain.x - earlierDust[index].x) > 17 ||
+  grain.radius === earlierDust[index].radius), 'visible grains keep their size while drifting');
+dustPositions = [];
+for (let time = 0; time <= 2_400; time += 175) {
+  drawDust(dustSurface, time, 0, false);
+  drawDust(dustSurface, time, 1, true);
+}
+const smallDust = dustPositions.filter(grain => grain.radius <= 1.03).length;
+const largeDust = dustPositions.filter(grain => grain.radius > 2.06).length;
+const mediumDust = dustPositions.length - smallDust - largeDust;
+assert.ok(smallDust > mediumDust && mediumDust > largeDust && largeDust > 0, 'large grains are the least common');
 for (const [width, height] of [[851, 750], [390, 844]]) {
   const close = framingScale(graph, full, opening, width, height);
   const wide = framingScale(graph, full, junction, width, height);
   assert.ok(close > wide, 'a lone main branch must be framed closer than a split');
-  const surface = { context, size: { width, height } };
+  const bloom = createBloomBuffer({ createElement: () => ({ getContext: () => ({ ...context }) }) });
+  const surface = { context, size: { width, height }, bloom };
   for (const [pose, progress, scale] of [[opening, 0, close], [junction, mergeFraction, wide]]) {
-    const frame = drawReplay(surface, graph, full, pose, { follow: true, scale }, { progress, lightness: .5 });
+    const priorPasses = compositePasses;
+    const frame = drawReplay(surface, graph, full, pose, { follow: true, scale }, { progress, lightness: .5, motion: true });
+    assert.equal(compositePasses - priorPasses, 2, 'the complete glow mask is blurred and composited once per frame');
+    assert.equal(context.filter, undefined, 'each path is drawn without a canvas filter');
     assert.equal(frame.map(merge).y, height / 2, 'main branch must stay vertically centered at every zoom');
+    assert.ok(frame.headHits.some(head => head.branchName === 'main'), 'the drawn primary head is labeled');
   }
 }
 assert.ok(curves > 0, 'branch connections must be drawn as curves');

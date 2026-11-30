@@ -144,7 +144,10 @@ export async function collectEvents(repo, graph, signal) {
     const mergeTime = Date.parse(pr.merged_at);
     const timeline = timelines.get(pr.number)?.items ?? [];
     if (Number.isFinite(opened)) {
-      events.push({ ...common, ...account(pr.user), type: 'pr-open', id: 'pr:' + pr.number + ':open', time: opened });
+      const head = pr.head?.repo?.full_name?.toLowerCase() === repo.fullName.toLowerCase()
+        ? validSha(pr.head.sha) : undefined;
+      events.push({ ...common, ...account(pr.user), type: 'pr-open', id: 'pr:' + pr.number + ':open', time: opened,
+        headCommit: commitsById.has(head) ? head : undefined });
     }
     if (Number.isFinite(mergeTime)) {
       const result = validSha(pr.merge_commit_sha);
