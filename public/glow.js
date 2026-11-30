@@ -1,12 +1,12 @@
 const tau = Math.PI * 2;
 
 const dark = {
-  main: '#eff1fa', core: '#fbfcff',
-  branches: ['#71b9ee', '#ad8edc', '#ee7791', '#72bf95', '#7b98ef', '#f4a78a', '#c2d98c', '#a09bf1']
+  main: '#eeeeee', core: '#ffffff',
+  branches: ['#24bcff', '#ff5344', '#3deb85', '#ffb736', '#468cff', '#ff802b', '#b1e94d', '#19ded4']
 };
 const light = {
-  main: '#787380', core: '#504b57',
-  branches: ['#078fa8', '#b13d89', '#af851e', '#746b7b', '#279baa', '#bb4682', '#bb952d', '#807685']
+  main: '#646464', core: '#282828',
+  branches: ['#007f9f', '#a82b39', '#187749', '#986100', '#245eb7', '#ad4f18', '#60771a', '#007b74']
 };
 
 export const ink = (palette, color) => color < 0 ? palette.main : palette.branches[color % palette.branches.length];

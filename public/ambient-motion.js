@@ -4,10 +4,12 @@ const firstFork = -.12;
 const slowest = .79;
 
 export const ambientGroups = [
-  { lane: .23, tilt: -.14, depth: 1, phase: .97, split: .16, colors: [0, 2] },
+  { lane: .20, tilt: -.14, depth: 1, phase: .70, split: .16, colors: [0, 2] },
+  { lane: .11, tilt: .09, depth: .54, phase: .51, split: .25, colors: [3, 0] },
+  { lane: .29, tilt: -.04, depth: .39, phase: .68, split: .39, colors: [5, 3] },
+  { lane: .07, tilt: -.04, depth: .29, phase: .92, split: .51, colors: [1, 6] },
   { lane: .80, tilt: .07, depth: .92, phase: .89, split: .18, colors: [4, 1] },
   { lane: .66, tilt: -.04, depth: .53, phase: .71, split: .31, colors: [2, 5] },
-  { lane: .075, tilt: .09, depth: .38, phase: .51, split: .12, colors: [3, 0] },
   { lane: .38, tilt: .09, depth: .26, phase: .36, split: -.07, colors: [5, 7] },
   { lane: .945, tilt: -.07, depth: .33, phase: 1.06, split: .44, colors: [6, 1] },
   { lane: .52, tilt: -.07, depth: .18, phase: 1.25, split: .47, colors: [0, 2] }
@@ -37,16 +39,19 @@ function branchesFor(plan, cycle, copy) {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
     return state / 4294967296;
   };
+  const upper = group.lane < .30;
   const countRoll = random();
-  const count = countRoll < .10 ? 0 : countRoll < .46 ? 1 : countRoll < .88 ? 2 : 3;
+  const count = !upper && countRoll < .10 ? 0 : countRoll < .46 ? 1 : countRoll < .88 ? 2 : 3;
   const colorStep = Math.floor(random() * 8);
-  let lastFork = clamp(group.split + (random() - .5) * .52, firstFork, .58);
+  let lastFork = clamp(group.split + (random() - .5) * (upper ? .38 : .52), upper ? .02 : firstFork, .58);
   let side = random() < .5 ? -1 : 1;
   const branches = [];
   for (let index = 0; index < count; index += 1) {
     if (index) lastFork += .056 + random() * .136;
     if (lastFork > .81) break;
-    const merge = random() < .59 ? Math.min(1.09, lastFork + .27 + random() * .46) : null;
+    const merge = random() < .59 || (upper && !index)
+      ? Math.min(upper ? .94 : 1.09, lastFork + .27 + random() * (upper ? .28 : .46))
+      : null;
     const speed = slowest + random() * .19;
     branches.push({
       fork: lastFork, merge, speed, side, bend: .10 + random() * .16,
