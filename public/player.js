@@ -162,7 +162,7 @@ export function createPlayer({ themeLightness, reducedMotion }) {
       const half = momentWidth / 2;
       const left = clamp(center.x - half, 10, Math.max(10, width - half * 2 - 10));
       const above = (entry.lane ?? entry.node?.lane ?? 0) <= 0;
-      moment.style.transform = 'translate(' + left + 'px, ' + Math.max(57, center.y - (above ? 71 : 36)) + 'px)';
+      moment.style.transform = 'translate(' + left + 'px, ' + Math.max(57, center.y - (above ? 59 : 32)) + 'px)';
     }
     updateBadges(entry, width, height, arriving);
     updateBranchTooltip();
@@ -238,33 +238,32 @@ export function createPlayer({ themeLightness, reducedMotion }) {
     const candidates = [current, ...drawn.hit.slice().reverse()];
     const placed = [];
     const visible = new Set();
+    const badgeLimit = Math.max(5, Math.ceil(width / 105));
     for (const point of candidates) {
       const item = point.entry;
       if (visible.has(item.id) || point.x < -2 || point.x > width + 2) continue;
       const recent = item === entry;
       const below = (item.lane ?? item.node?.lane ?? -1) > 0;
-      const size = recent ? 35 : 27;
-      const x = clamp(point.x - 1, 3, width - size - 3);
-      const y = below ? point.y + 10 : point.y - size - 10;
+      const size = recent ? 30 : 24;
+      const x = clamp(point.x - 2, 3, width - size - 3);
+      const y = below ? point.y + 8 : point.y - size - 8;
       if (y < 55 || y + size > height - 43) continue;
       const box = { left: x, right: x + size, top: y, bottom: y + size };
       if (!recent && placed.some(previous => overlaps(box, previous))) continue;
-      if (visible.size >= 75) break;
+      if (visible.size >= badgeLimit) break;
       placed.push(box);
       visible.add(item.id);
 
       const message = item.parents && item.message?.trim();
-      const preferred = message ? Math.min(recent ? 156 : 118, width * .32, message.length * 7.5) : 0;
-      const rightSpace = width - (x + size) - 10;
-      const leftSide = rightSpace < preferred && x - 10 > rightSpace;
-      const room = leftSide ? x - 10 : rightSpace;
-      let messageWidth = Math.floor(Math.min(preferred, room));
-      if (messageWidth >= 18) {
+      const preferred = message ? Math.min(168, width * .38, message.length * 9) : 0;
+      const rightSpace = width - (x + size) - 14;
+      const leftSide = rightSpace < preferred && x - 14 > rightSpace;
+      const room = leftSide ? x - 14 : rightSpace;
+      const messageWidth = Math.floor(Math.min(preferred, room));
+      if (recent && messageWidth >= 18) {
         const labelX = leftSide ? x - messageWidth - 7 : x + size + 7;
         const labelY = y + size * .5 - 8;
-        const textBox = { left: labelX, right: labelX + messageWidth, top: labelY, bottom: labelY + 16 };
-        if (placed.some(previous => previous !== box && overlaps(textBox, previous))) messageWidth = 0;
-        else placed.push(textBox);
+        placed.push({ left: labelX, right: labelX + messageWidth, top: labelY, bottom: labelY + 16 });
       }
 
       const version = (item.login ?? '') + '|' + (item.avatar ?? '');
@@ -274,7 +273,7 @@ export function createPlayer({ themeLightness, reducedMotion }) {
         badges.append(node);
         let caption;
         if (message) {
-          caption = document.createElement('i');
+          caption = document.createElement('span');
           caption.className = 'commit-message';
           caption.textContent = message;
           caption.setAttribute('aria-hidden', 'true');
@@ -383,7 +382,7 @@ export function createPlayer({ themeLightness, reducedMotion }) {
     const attempted = automatic ? state.tried.auto : state.tried.explicit;
     const attempt = automatic ? groupKey : entry.id;
     if (attempted.has(attempt)) return;
-    if (automatic && (!entry.authorKey || state.tried.auto.size >= 16 || state.pending.size >= 2)) return;
+    if (automatic && (state.tried.auto.size >= 16 || state.pending.size >= 2)) return;
     attempted.add(attempt);
     state.pending.add(groupKey);
     const params = new URLSearchParams({ url: graph.history.repository.url, sha: entry.id });

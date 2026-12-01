@@ -4,20 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="Replay a public GitHub repository’s history and watch branches split and merge as glowing paths.">
-  <meta name="theme-color" content="#0b0d16">
+  <meta name="theme-color" content="#0a0a0a">
   <title>Glowmit</title>
-  <link rel="icon" href="/glowmit.svg" type="image/svg+xml">
-  <link rel="preload" href="/fonts/instrument-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/fonts/instrument-serif-italic-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="icon" href="/glowmit.svg?v=2" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/instrument.css">
+  <link rel="stylesheet" href="/replay.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
     <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H5m6-6-6 6 6 6"/></symbol>
-    <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="6" r="2"/><path d="M6 7v10m12-9a5 5 0 0 1-5 5H6"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path class="fill-icon" d="M8 5.5 19 12 8 18.5Z"/></symbol>
     <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14m6-14v14"/></symbol>
     <symbol id="i-replay" viewBox="0 0 24 24"><path d="M4 5v5h5M4.6 10a8 8 0 1 1 .2 5.4"/></symbol>
@@ -34,7 +32,6 @@
   <div class="light-dust" aria-hidden="true"><canvas id="dust-top"></canvas><canvas id="dust-bottom"></canvas></div>
   <div id="ambient" class="ambient" aria-hidden="true"><canvas id="ambient-canvas"></canvas></div>
   <header class="app-header">
-    <div class="wordmark"><img src="/glowmit.svg" alt="" width="32" height="32"><span>Glowmit</span></div>
     <button type="button" id="back" class="round-button" aria-label="Back to repository input" hidden><svg><use href="#i-back"/></svg></button>
     <div id="header-repo" class="header-repo" hidden>
       <span id="header-name"></span>
@@ -60,10 +57,9 @@
   <main>
     <section class="screen home" id="home">
       <form id="repository-form" class="home-form" novalidate>
-        <h1><label for="repository">Paste a <em>repository link</em></label></h1>
+        <h1><label for="repository">Paste a repository link</label></h1>
         <div class="repo-field">
-          <svg class="field-branch" aria-hidden="true"><use href="#i-branch"/></svg>
-          <input id="repository" name="repository" type="text" inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false" maxlength="512" aria-describedby="input-error" placeholder="https://github.com/owner/repository" required>
+          <input id="repository" name="repository" type="text" inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false" maxlength="512" aria-describedby="input-error" placeholder="https://github.com/owner/repository" value="https://github.com/Industry-Academic-SW-Capstone/Backend" required>
           <button type="submit" aria-label="Open repository"><svg><use href="#i-arrow"/></svg></button>
         </div>
         <p class="input-error" id="input-error" role="alert" hidden></p>
@@ -71,9 +67,9 @@
     </section>
 
     <section class="screen setup" id="setup" aria-labelledby="setup-title" hidden>
-      <div class="setup-card">
-        <div class="repo-identity"><svg><use href="#i-branch"/></svg><span id="setup-repo"></span><span id="setup-demo" class="demo-tag" hidden>Demo</span></div>
-        <h1 id="setup-title" tabindex="-1">Choose a <em>replay range</em></h1>
+      <div class="setup-content">
+        <div class="repo-identity"><span id="setup-repo"></span><span id="setup-demo" class="demo-tag" hidden>Demo</span></div>
+        <h1 id="setup-title" tabindex="-1">Choose a replay range</h1>
 
         <div id="loading" class="loading" role="status" aria-live="polite">
           <div class="loading-bar" aria-hidden="true"></div>
@@ -89,19 +85,24 @@
             <div><label for="range-start">Start</label><strong id="start-date"></strong><span id="start-message"></span></div>
             <div><label for="range-end">End</label><strong id="end-date"></strong><span id="end-message"></span></div>
           </div>
-          <p class="histogram-caption" id="histogram-caption">Peak daily commits <span>(UTC)</span></p>
+          <span id="histogram-caption" class="visually-hidden">Peak daily commits (UTC) in each replay interval</span>
           <div class="range-control" id="range-control">
-            <canvas id="range-histogram" role="img" aria-labelledby="histogram-caption" title="Peak daily commits (UTC) in each replay interval"></canvas>
+            <canvas id="range-histogram" role="img" aria-labelledby="histogram-caption"></canvas>
             <div class="range-rails"><div id="range-fill"></div></div>
             <input type="range" id="range-start" min="0" max="1" step="1" value="0">
             <input type="range" id="range-end" min="0" max="1" step="1" value="1">
           </div>
-          <div class="range-count"><span id="range-count"></span><button id="range-reset" type="button" class="text-button">Full history</button></div>
+          <div class="range-summary">
+            <span id="range-count"></span>
+            <button id="range-reset" type="button" class="text-button">Full history</button>
+          </div>
           <p id="activity-note" class="activity-note" hidden>Some GitHub activity may be unavailable.</p>
-          <button id="start-replay" type="button" class="primary-button"><svg><use href="#i-play"/></svg>Start replay</button>
         </div>
 
-        <button id="load-demo" type="button" class="text-button demo-button">Try the demo</button>
+        <div class="range-actions">
+          <button id="load-demo" type="button" class="text-button">Try the demo</button>
+          <button id="start-replay" type="button" class="primary-button" hidden><svg aria-hidden="true"><use href="#i-play"/></svg>Start replay</button>
+        </div>
       </div>
     </section>
 

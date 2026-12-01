@@ -9,6 +9,7 @@ import { buildCommitRanking } from '../public/ranking.js';
 import { ambientBranchOffset, ambientFlightAt, ambientGroups, planAmbientFlight } from '../public/ambient-motion.js';
 import { createBloomBuffer, drawFlame, flameState, paletteFor } from '../public/glow.js';
 import { parseGitLog } from '../server/history.mjs';
+import { collectEvents } from '../server/github.mjs';
 import { reuseAuthorProfiles } from '../public/authors.js';
 
 const modules = ['server.mjs', ...['public', 'server'].flatMap(directory =>
@@ -38,6 +39,34 @@ reuseAuthorProfiles([...commits, other, ...ambiguous], []);
 assert.equal(commits[0].avatar, commits[1].avatar);
 assert.equal(other.avatar, undefined, 'a matching display name does not identify an account');
 assert.equal(ambiguous[2].login, undefined, 'conflicting identities cannot fill missing profiles');
+
+const aliasIds = ['1', '2', '3'].map(character => character.repeat(40));
+const aliasCommits = aliasIds.map((id, index) => ({
+  id, parents: index ? [aliasIds[index - 1]] : [], index, time: index * 1000,
+  authorKey: index < 2 ? 'old-email' : 'new-email', name: index === 2 ? 'jw2' : 'j123'
+}));
+const repo = { fullName: 'owner/repository', url: 'https://github.com/owner/repository' };
+const author = { login: 'jw123', id: 42 };
+const originalFetch = globalThis.fetch;
+const detailsFetched = [];
+try {
+  globalThis.fetch = async url => {
+    if (url.pathname.endsWith('/commits')) return Response.json([{ sha: aliasIds[2], author }]);
+    if (url.pathname.includes('/commits/')) {
+      detailsFetched.push(url.pathname.split('/').at(-1));
+      return Response.json({ author });
+    }
+    return Response.json([]);
+  };
+  await collectEvents(repo, {
+    commits: aliasCommits, defaultBranch: 'main', branches: [{ name: 'main', id: aliasIds[2] }]
+  }, new AbortController().signal);
+} finally {
+  globalThis.fetch = originalFetch;
+}
+assert.deepEqual(detailsFetched, [aliasIds[1]], 'look up one representative commit for the unresolved author group');
+assert.ok(aliasCommits.every(commit => commit.login === 'jw123' && commit.avatar.includes('/u/42')));
+assert.deepEqual(buildCommitRanking(aliasCommits, 0, 2).at(2).rows.map(row => [row.name, row.count]), [['@jw123', 3]]);
 
 function branchingHistory(mainCount, devCount, events = []) {
   const time = Date.UTC(2026, 6, 1);
