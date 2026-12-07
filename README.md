@@ -1,5 +1,7 @@
 # Glowmit
 
+[Open Glowmit](https://glowmit.vercel.app/) · [Try the demo](https://glowmit.vercel.app/?demo=1)
+
 **English** · [한국어](README.ko.md)
 
 Glowmit turns the commit history of a public GitHub repository into moving trails of light. Follow a feature branch as it splits from the main line, watch the paths meet at a merge, and pause to open the change on GitHub.
@@ -18,7 +20,7 @@ cd Glowmit
 npm start
 ```
 
-[Open Glowmit](http://127.0.0.1:4173/) to explore a public repository. To try the replay without fetching anything from GitHub, [open the local demo](http://127.0.0.1:4173/?demo=1) and choose **Start replay**.
+Open `http://127.0.0.1:4173/` in your browser once the server starts.
 
 ## From repository to replay
 

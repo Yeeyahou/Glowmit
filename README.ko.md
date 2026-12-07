@@ -1,5 +1,7 @@
 # Glowmit
 
+[Glowmit 열기](https://glowmit.vercel.app/) · [데모 체험하기](https://glowmit.vercel.app/?demo=1)
+
 [English](README.md) · **한국어**
 
 Glowmit은 공개 GitHub 저장소의 커밋 이력을 빛줄기로 재생합니다. 기능 브랜치가 어디서 갈라지고 어떤 커밋에서 다시 합쳐졌는지 따라가 보세요. 궁금한 지점에서 멈추면 GitHub 원본도 열어볼 수 있습니다.
@@ -18,7 +20,7 @@ cd Glowmit
 npm start
 ```
 
-[Glowmit 열기](http://127.0.0.1:4173/)에서 공개 저장소를 입력하세요. GitHub에서 이력을 가져오기 전에 재생부터 체험하려면 [로컬 데모](http://127.0.0.1:4173/?demo=1)를 열고 **Start replay**를 누르세요.
+서버가 시작되면 브라우저에서 `http://127.0.0.1:4173/`을 여세요.
 
 ## 저장소 입력부터 리플레이까지
 
